@@ -727,9 +727,11 @@
   /* 窄屏：名字让位，操作按钮实在排不下就整组落到下一行右对齐（margin-left:auto 保证） */
   @media (max-width:560px){ .who{max-width:104px} }
 
+  /* 置顶徽标 + 图钉 + 书签：三者是一组，紧凑排在一起，组间距交给 .pin-group */
+  .pin-group{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:4px}
   /* 保留开关：常驻可见 —— 这是「别删我的」的开关，藏起来就没人找得到；已保留时点亮 */
   .keepbtn{
-    width:20px;height:20px;margin-left:5px;padding:0;border:0;border-radius:6px;
+    width:20px;height:20px;margin-left:0;padding:0;border:0;border-radius:6px;
     display:grid;place-items:center;background:transparent;color:var(--faint);
     cursor:pointer;opacity:.45;transition:.15s;flex:none;
   }
@@ -741,7 +743,7 @@
 
   /* 全局置顶：图钉按钮只有管理员看得到，钉住的卡片所有设备都排在最前 */
   .pinbtn{
-    width:20px;height:20px;margin-left:5px;padding:0;border:0;border-radius:6px;
+    width:20px;height:20px;margin-left:0;padding:0;border:0;border-radius:6px;
     display:grid;place-items:center;background:transparent;color:var(--faint);
     cursor:pointer;opacity:.45;transition:.15s;flex:none;
   }
@@ -5504,17 +5506,31 @@
       ttag.title = '已同步到 Telegram';
       meta.appendChild(ttag);
     }
+    // 已读回执：含发送者本人，按设备去重；主设备 / 提权设备可点击查看是谁
+    var rpill = buildReadPill(it);
+    if (rpill) meta.appendChild(rpill);
+
+    // 置顶徽标 + 置顶开关 + 保留开关：三者成组放在时间后面，间距紧凑。
+    // 徽标所有人可见（解释这条为什么在最上），图钉只有管理员看得到，书签常驻。
+    var pgroup = document.createElement('span');
+    pgroup.className = 'pin-group';
     if (it.pinned) {
       var ptag = document.createElement('span');
       ptag.className = 'pin-tag';
       ptag.textContent = '置顶';
       ptag.title = '已全局置顶，所有设备都会把这条排在最前';
-      meta.appendChild(ptag);
+      pgroup.appendChild(ptag);
     }
-    // 已读回执：含发送者本人，按设备去重；主设备 / 提权设备可点击查看是谁
-    var rpill = buildReadPill(it);
-    if (rpill) meta.appendChild(rpill);
-    // 保留开关：常驻显示（不跟其他操作一起藏起来），点了这条就排除在自动清理之外
+    if (state.admin) {
+      var pinbtn = document.createElement('button');
+      pinbtn.type = 'button';
+      pinbtn.className = 'pinbtn' + (it.pinned ? ' on' : '');
+      pinbtn.innerHTML = IPIN;
+      pinbtn.title = it.pinned ? '已置顶：所有设备都排在最前（点一下取消）' : '置顶这条消息，让所有设备都排在最前';
+      pinbtn.setAttribute('aria-pressed', it.pinned ? 'true' : 'false');
+      pinbtn.onclick = function (e) { e.stopPropagation(); togglePin(it, pinbtn); };
+      pgroup.appendChild(pinbtn);
+    }
     var kbtn = document.createElement('button');
     kbtn.type = 'button';
     kbtn.className = 'keepbtn' + (it.keep ? ' on' : '');
@@ -5522,22 +5538,10 @@
     kbtn.title = it.keep ? '已保留：不会被自动清理（点一下取消）' : '保留这条消息，不让自动清理删掉';
     kbtn.setAttribute('aria-pressed', it.keep ? 'true' : 'false');
     kbtn.onclick = function (e) { e.stopPropagation(); toggleKeep(it, kbtn); };
-
-    // 置顶开关：只有管理员看得到，常驻显示。点了这条会排到所有设备列表最前
-    var pinbtn = null;
-    if (state.admin) {
-      pinbtn = document.createElement('button');
-      pinbtn.type = 'button';
-      pinbtn.className = 'pinbtn' + (it.pinned ? ' on' : '');
-      pinbtn.innerHTML = IPIN;
-      pinbtn.title = it.pinned ? '已置顶：所有设备都排在最前（点一下取消）' : '置顶这条消息，让所有设备都排在最前';
-      pinbtn.setAttribute('aria-pressed', it.pinned ? 'true' : 'false');
-      pinbtn.onclick = function (e) { e.stopPropagation(); togglePin(it, pinbtn); };
-    }
+    pgroup.appendChild(kbtn);
 
     meta.appendChild(time);
-    if (pinbtn) meta.appendChild(pinbtn);
-    meta.appendChild(kbtn);
+    meta.appendChild(pgroup);
     // 自动清理倒计时：开了保留天数、这条没标「保留」、且距删除不足 1 天时才提示
     var dw = delWarnInfo(it);
     if (dw) {
