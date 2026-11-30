@@ -5488,10 +5488,10 @@
       dbtn.onclick = function () { removeItem(it); };
       acts.appendChild(dbtn);
     }
-    // 仅发送者或主设备能改可见范围
+    // 仅发送者或主设备能改可见范围（多人图标，和文件行的「预览」眼睛区分开）
     if (state.admin || (it.owner && it.owner === state.cid)) {
       var vbtn = document.createElement('button');
-      vbtn.className = 'icon'; vbtn.innerHTML = IVIS; vbtn.title = '修改可见范围';
+      vbtn.className = 'icon'; vbtn.innerHTML = IUSERS; vbtn.title = '修改可见范围';
       vbtn.onclick = function (e) { e.stopPropagation(); openTargetPicker({ item: it }); };
       acts.appendChild(vbtn);
     }
