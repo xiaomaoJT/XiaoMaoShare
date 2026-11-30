@@ -876,8 +876,13 @@
   .fico.img{padding:0;overflow:hidden;background:var(--line-soft)}
   .fico.img img{width:100%;height:100%;object-fit:cover;display:block}  .fname{font-size:calc(14px * var(--tfs));font-weight:550;word-break:break-all;line-height:1.4}
   .fsize{font-size:calc(11.5px * var(--tfs));color:var(--faint);margin-top:2px}
+  /* 文件行右侧操作组：预览 / 打开位置 / 下载 打包成一组整体靠右，组内紧凑。
+     注意每个子元素都不能再带 margin-left:auto，否则 flex 会把剩余空间平分、按钮散开。 */
+  .file-ops{
+    margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:4px;
+  }
   .dl{
-    margin-left:auto;flex:none;height:32px;padding:0 12px;border-radius:9px;white-space:nowrap;
+    flex:none;height:32px;padding:0 12px;border-radius:9px;white-space:nowrap;
     background:var(--card-2);border:1px solid var(--line);color:var(--sub);
     font-size:12.5px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:5px;transition:.15s;
   }
@@ -887,7 +892,7 @@
   /* 文件行：能在线看的文件多一个「预览」。它是附加能力，不该和「下载」抢位置：
      做成无底色的图标按钮，默认淡出，悬停才浮起来（触屏补回点按尺寸）。 */
   .file-pv{
-    flex:none;margin-left:auto;width:26px;height:26px;padding:0;border:0;border-radius:7px;
+    flex:none;width:26px;height:26px;padding:0;border:0;border-radius:7px;
     background:transparent;color:var(--faint);opacity:.7;
     display:inline-flex;align-items:center;justify-content:center;
     cursor:pointer;transition:opacity .13s, background .13s, color .13s;
@@ -895,9 +900,6 @@
   .file-pv svg{width:13px;height:13px;flex:none;display:block}
   .file-pv:hover{background:var(--line-soft);color:var(--sub);opacity:1}
   .file-pv:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
-  /* .file 自身有 11px gap，这里收一点，图标和按钮才不会隔太远 */
-  .file-pv + .dl{margin-left:-4px}
-  .file-loc{margin-left:0}
   @media (hover:none){ .file-pv{width:32px;height:32px;opacity:.85} }
   /* 收到文件夹的消息：同目录附件在信息流里也只占一行，展开才摊开 */
   .msg-folder{border:1px solid var(--line);border-radius:12px;background:var(--card-2);overflow:hidden}
@@ -5388,6 +5390,9 @@
     dl.onclick = function () { markRead(it); };   // 下载即算读过
     row.appendChild(fico);
     row.appendChild(info);
+    // 右侧操作组：预览 / 打开位置 / 下载 抱团靠右，组内间距统一交给 .file-ops
+    var ops = document.createElement('div');
+    ops.className = 'file-ops';
     // 能在线看的给一个小「预览」图标：文本类进弹出面板，PDF / 视频 / 音频交给浏览器
     var pkind = filePreviewKind(p);
     if (pkind) {
@@ -5398,7 +5403,7 @@
       pvbtn.title = pkind === 'text' ? '预览：在线查看内容' : '预览：用浏览器打开';
       pvbtn.setAttribute('aria-label', '预览 ' + nm);
       pvbtn.onclick = function (e) { e.stopPropagation(); markRead(it); openFilePreview(p); };
-      row.appendChild(pvbtn);
+      ops.appendChild(pvbtn);
     }
     // 打开位置：桌面壳才显示（浏览器里没有文件管理器通道）
     if (window.xmDesktop && window.xmDesktop.reveal) {
@@ -5409,9 +5414,10 @@
       locbtn.title = '在文件夹里显示这份文件';
       locbtn.setAttribute('aria-label', '打开位置 ' + nm);
       locbtn.onclick = function (e) { e.stopPropagation(); revealPart(p); };
-      row.appendChild(locbtn);
+      ops.appendChild(locbtn);
     }
-    row.appendChild(dl);
+    ops.appendChild(dl);
+    row.appendChild(ops);
     return row;
   }
 
