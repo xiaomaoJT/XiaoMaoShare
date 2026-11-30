@@ -897,6 +897,7 @@
   .file-pv:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
   /* .file 自身有 11px gap，这里收一点，图标和按钮才不会隔太远 */
   .file-pv + .dl{margin-left:-4px}
+  .file-loc{margin-left:0}
   @media (hover:none){ .file-pv{width:32px;height:32px;opacity:.85} }
   /* 收到文件夹的消息：同目录附件在信息流里也只占一行，展开才摊开 */
   .msg-folder{border:1px solid var(--line);border-radius:12px;background:var(--card-2);overflow:hidden}
@@ -960,6 +961,13 @@
   }
   .fpv-dl:hover{background:var(--accent);border-color:var(--accent);color:#fff}
   .fpv-dl svg{width:13px;height:13px;flex:none}
+  .fpv-loc{
+    height:32px;width:32px;padding:0;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;
+    background:var(--card-2);border:1px solid var(--line);color:var(--sub);cursor:pointer;transition:.15s;
+  }
+  .fpv-loc:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+  .fpv-loc svg{width:14px;height:14px;flex:none}
+  .fpv-loc[hidden]{display:none}
   .fpv-x{
     width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--card-2);
     color:var(--sub);font-size:13px;cursor:pointer;display:grid;place-items:center;transition:.15s;
@@ -1026,7 +1034,7 @@
   .fpv-find svg{width:14px;height:14px}
   /* JS hover 兜底：桌面壳个别场景下 CSS :hover 不生效，
      mouseenter/mouseleave 挂 .hov 类，同样的配色再保证一遍 */
-  .fpv-mode.hov, .fpv-find.hov, .fpv-dl.hov{background:var(--accent);border-color:var(--accent);color:#fff}
+  .fpv-mode.hov, .fpv-find.hov, .fpv-dl.hov, .fpv-loc.hov{background:var(--accent);border-color:var(--accent);color:#fff}
   .fpv-x.hov{background:var(--danger);border-color:var(--danger);color:#fff}
   .fpv-fbtn.hov{background:var(--accent);border-color:var(--accent);color:#fff}
   .fpv-frame{width:100%;height:100%;min-height:300px;border:0;background:#fff;display:block}
@@ -2930,6 +2938,9 @@
     <button class="lb-act" id="lbDl" title="下载这张" aria-label="下载">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0l-4-4m4 4l4-4"/><path d="M5 19h14"/></svg>
     </button>
+    <button class="lb-act" id="lbLoc" title="在文件夹里显示这张" aria-label="打开位置" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+    </button>
     <a class="lb-act" id="lbOpen" target="_blank" rel="noopener" title="查看原图 / 新标签打开" aria-label="查看原图">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg>
     </a>
@@ -3336,6 +3347,8 @@
   var IVIS = svgIcon('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>', 1.8);
   var IEDIT = svgIcon('<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="M14.5 5.5l3 3"/>', 1.8);
   var IQUOTE = svgIcon('<path d="M8 7c-2 0-3.5 1.6-3.5 3.6V14H8v-3H6.5v-1c0-.9.7-1.5 1.5-1.5V7zm8 0c-2 0-3.5 1.6-3.5 3.6V14H16v-3h-1.5v-1c0-.9.7-1.5 1.5-1.5V7z"/>', 1.8);
+  // 打开位置：文件夹外形
+  var ILOC = svgIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>', 1.8);
   // 置顶：图钉。钉住的消息会被排到所有设备列表的最前面（仅管理员可点）
   var IPIN = svgIcon('<path d="M12 17v4"/><path d="M5 16h14v-1.2a2 2 0 0 0-1.1-1.8l-1.6-.8A2 2 0 0 1 15 10.4V7h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v3.4a2 2 0 0 1-1.1 1.8l-1.6.8A2 2 0 0 0 5 14.8Z"/>', 1.7);
   // 保留：书签。点了就被排除在自动清理之外，所以图标常驻、不随 hover 藏
@@ -4792,6 +4805,7 @@
               '<span>查找</span>' +
             '</button>' +
             '<button type="button" class="fpv-mode" hidden></button>' +
+            '<button type="button" class="fpv-loc" hidden title="在文件夹里显示这份文件" aria-label="打开位置">' + ILOC + '</button>' +
             '<a class="fpv-dl" download>' + IDL + '<span>下载</span></a>' +
             '<button type="button" class="fpv-x" aria-label="关闭预览">✕</button>' +
           '</div>' +
@@ -4878,7 +4892,7 @@
     if (fpvHovTimer) { clearTimeout(fpvHovTimer); fpvHovTimer = 0; }
     if (!fpvEl || !fpvEl.classList.contains('on')) { fpvHoverSet(null); return; }
     var x = fpvHovX, y = fpvHovY, hit = null;
-    var btns = fpvEl.querySelectorAll('.fpv-find, .fpv-mode, .fpv-dl, .fpv-x, .fpv-fbtn');
+    var btns = fpvEl.querySelectorAll('.fpv-find, .fpv-mode, .fpv-loc, .fpv-dl, .fpv-x, .fpv-fbtn');
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
       if (b.hidden) continue;
@@ -5281,6 +5295,9 @@
     var dl = el.querySelector('.fpv-dl');
     dl.href = '/f/' + p.fid + '?dl=1&cid=' + encodeURIComponent(state.cid);
     dl.setAttribute('download', p.name || 'file');
+    var loc = el.querySelector('.fpv-loc');
+    loc.hidden = !(window.xmDesktop && window.xmDesktop.reveal);
+    loc.onclick = function () { revealPart(p); };
     var body = el.querySelector('.fpv-body');
     fpvClearBody();   // 上一个预览若还开着运行视图，先把 iframe 释放掉再换内容
     body.innerHTML = '<div class="fpv-load"><div class="spin"></div></div>';
@@ -5382,6 +5399,17 @@
       pvbtn.setAttribute('aria-label', '预览 ' + nm);
       pvbtn.onclick = function (e) { e.stopPropagation(); markRead(it); openFilePreview(p); };
       row.appendChild(pvbtn);
+    }
+    // 打开位置：桌面壳才显示（浏览器里没有文件管理器通道）
+    if (window.xmDesktop && window.xmDesktop.reveal) {
+      var locbtn = document.createElement('button');
+      locbtn.type = 'button';
+      locbtn.className = 'file-pv file-loc';
+      locbtn.innerHTML = ILOC;
+      locbtn.title = '在文件夹里显示这份文件';
+      locbtn.setAttribute('aria-label', '打开位置 ' + nm);
+      locbtn.onclick = function (e) { e.stopPropagation(); revealPart(p); };
+      row.appendChild(locbtn);
     }
     row.appendChild(dl);
     return row;
@@ -7152,6 +7180,15 @@
     }).then(function () {
       if (btn) btn.disabled = false;
     });
+  }
+
+  /* 在文件管理器里显示这份文件：桌面壳走主进程的真实下载路径判定，浏览器里没有这个能力 */
+  function revealPart(p) {
+    var desk = window.xmDesktop;
+    if (!desk || !desk.reveal || !p) { toast('请在桌面客户端里使用「打开位置」'); return; }
+    desk.reveal({ fid: p.fid || '', name: p.name || '', file: p.file || '' }).then(function (r) {
+      if (!r || !r.ok) toast((r && r.error) || '打不开文件位置');
+    }).catch(function () { toast('打不开文件位置'); });
   }
 
   // 置顶优先、其次按置顶时间倒序；非置顶保持原（时间）顺序。与服务端 /api/list 一致
@@ -11912,6 +11949,7 @@
     img.src = g.src;
     $('lbOpen').href = g.src;
     $('lbOpen').setAttribute('download', g.name || 'image');
+    $('lbLoc').hidden = !(window.xmDesktop && window.xmDesktop.reveal);
     resetZoom();
     updateLbUI();
     lb.classList.add('on');
@@ -11922,7 +11960,10 @@
   }
   function openLbParts(parts, index) {
     lbList = (parts || []).filter(function (p) { return p.kind === 'image'; }).map(function (p) {
-      return { src: '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid), name: p.name || '图片' };
+      return {
+        src: '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid), name: p.name || '图片',
+        fid: p.fid || '', file: p.file || ''
+      };
     });
     if (!lbList.length) return;
     lbMax = lbList.length;
@@ -11957,6 +11998,10 @@
     var g = lbList[lbIndex]; if (!g) return;
     var a = document.createElement('a'); a.href = g.src; a.download = g.name || 'image';
     document.body.appendChild(a); a.click(); a.remove();
+  };
+  $('lbLoc').onclick = function () {
+    var g = lbList[lbIndex]; if (!g) return;
+    revealPart({ fid: g.fid, name: g.name, file: g.file });
   };
   lbImg().addEventListener('dblclick', function (e) {
     if (scale > 1.05) resetZoom(); else zoomAt(2.5, e.clientX, e.clientY);

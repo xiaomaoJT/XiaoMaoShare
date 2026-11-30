@@ -75,6 +75,9 @@ contextBridge.exposeInMainWorld('xmDesktop', {
   /** 复制到系统剪贴板（页面在 http 下也能用 navigator.clipboard，但桌面里更稳） */
   copy: (text) => ipcRenderer.invoke('host:copy', text),
 
+  /** 在文件管理器里显示这份文件：payload 带 fid/name/file，优先命中真实下载路径 */
+  reveal: (payload) => ipcRenderer.invoke('host:reveal', payload),
+
   /**
    * 收到消息时弹系统通知。
    * 页面自己判断「该不该提醒」，这里只负责交给主进程去弹 —— 页面里的 HTML5

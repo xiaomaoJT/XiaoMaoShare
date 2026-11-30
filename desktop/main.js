@@ -74,6 +74,45 @@ const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
 const DEFAULT_PORT = 6767;
 
+/**
+ * 下载落地映射：Chromium 下载时会给重名文件自动加「 (1)」，也可能被用户「另存为」到别处，
+ * 光靠 name 去 ~/Downloads 猜会猜错（真实文件叫「照片 (1).png」，按「照片.png」永远找不到）。
+ * 这里在 will-download 的 done 事件里记下 item 的真实 savePath，按 fid 落盘，
+ * 悬浮球 / 主窗口的「打开位置」都优先查它，查不到再回退老逻辑。
+ */
+const DOWNLOAD_MAP_FILE = () => path.join(server.DATA_DIR, 'downloads.json');
+let downloadMap = null;
+let dlMapSaveTimer = null;
+function loadDownloadMap() {
+  if (downloadMap) return downloadMap;
+  try {
+    const o = JSON.parse(fs.readFileSync(DOWNLOAD_MAP_FILE(), 'utf8'));
+    downloadMap = (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+  } catch { downloadMap = {}; }
+  return downloadMap;
+}
+function saveDownloadMap() {
+  clearTimeout(dlMapSaveTimer);
+  dlMapSaveTimer = setTimeout(() => {
+    try {
+      fs.mkdirSync(server.DATA_DIR, { recursive: true });
+      fs.writeFileSync(DOWNLOAD_MAP_FILE(), JSON.stringify(downloadMap || {}));
+    } catch { /* 写不了不影响本次会话的 reveal */ }
+  }, 200);
+}
+function recordDownload(fid, savePath, name) {
+  if (!fid || !savePath) return;
+  const m = loadDownloadMap();
+  m[String(fid)] = { path: savePath, name: String(name || ''), at: Date.now() };
+  // 只留最近 500 条，避免长年累月无限膨胀
+  const keys = Object.keys(m);
+  if (keys.length > 500) {
+    keys.sort((a, b) => (m[a].at || 0) - (m[b].at || 0));
+    for (const k of keys.slice(0, keys.length - 500)) delete m[k];
+  }
+  saveDownloadMap();
+}
+
 let hostWin = null;   // 我自己的主机（主控）
 let guideWin = null;  // 数据目录引导窗
 let hostInfo = null;  // 启动后缓存的地址信息（端口、局域网地址）
@@ -937,6 +976,14 @@ ipcMain.handle('link:focus', (_e, id) => {
 
 ipcMain.handle('host:copy', (_e, text) => {
   clipboard.writeText(String(text || ''));
+  return { ok: true };
+});
+
+// 主窗口「打开位置」：与悬浮球共用同一套路径判定（下载映射 → 主机缓存 → 下载目录）
+ipcMain.handle('host:reveal', (_e, payload) => {
+  const p = revealCopyPath(payload || {});
+  if (!p) return { ok: false, error: '本机还没有这份文件，先下载' };
+  shell.showItemInFolder(p);
   return { ok: true };
 });
 
@@ -3363,18 +3410,32 @@ function ballCidFor(t) {
   return ballIdentity();
 }
 
-/** 这条内容在本机磁盘上有没有实物：有就能「打开文件位置」 */
-function ballLocalCopy(t, it) {
+/**
+ * 这条内容在本机磁盘上的真实副本路径：有就能「打开文件位置」。
+ * 1) 优先查下载映射 —— 下载时记下的真实 savePath，能正确处理「照片 (1).png」重名与「另存为」；
+ * 2) 本机主机：文件本来就在 data/files；
+ * 3) 连别人且没下载映射：退化为按原始文件名在下载目录里猜（老行为）。
+ */
+function revealCopyPath(it) {
   if (!it) return '';
-  if (t && t.kind === 'host' && it.file) {
+  const fid = String(it.fid || '');
+  if (fid) {
+    const rec = loadDownloadMap()[fid];
+    if (rec && rec.path && fs.existsSync(rec.path)) return rec.path;
+  }
+  if (it.file) {
     const p = path.join(server.FILES_DIR, String(it.file));
     if (fs.existsSync(p)) return p;
   }
-  // 连别人时：文件是对方机器上的，只有自己下过才有本地副本
   const nm = path.basename(String(it.name || ''));
   if (!nm) return '';
   const p = path.join(app.getPath('downloads'), nm);
   return fs.existsSync(p) ? p : '';
+}
+
+/** 这条内容在本机磁盘上有没有实物：有就能「打开文件位置」（t 保留以兼容既有调用） */
+function ballLocalCopy(t, it) {
+  return revealCopyPath(it);
 }
 
 /**
@@ -4156,6 +4217,22 @@ if (!app.requestSingleInstanceLock()) {
       const ses = session.defaultSession;
       ses.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
       ses.setPermissionCheckHandler(() => false);
+
+      // 记录每个下载真正落在哪：done 时 getSavePath() 才是最终路径（含 (1) 去重后缀、
+      // 以及用户「另存为」改过的目录）。只记 /f/<fid> 的业务文件，zip / 更新包不记。
+      ses.on('will-download', (_ev, item) => {
+        let fid = '';
+        try {
+          const u = new URL(item.getURL());
+          const m = u.pathname.match(/^\/f\/([^/]+)/);
+          if (m) fid = decodeURIComponent(m[1]);
+        } catch { /* 非 http 下载就跳过 */ }
+        if (!fid) return;
+        item.once('done', (_e2, state) => {
+          if (state !== 'completed') return;
+          try { recordDownload(fid, item.getSavePath(), item.getFilename()); } catch { /* 忽略 */ }
+        });
+      });
     } catch { /* 老版本 Electron 没这两个 API 就算了，页面里也有兜底 */ }
 
     registerGlobalKeys(); // 全局快捷键先注册，菜单里「打开 XiaoMao 互传」的按键提示要跟它对上
