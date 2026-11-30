@@ -2229,6 +2229,29 @@ const onRequest = (req, res) => {
     return;
   }
 
+  // 全局置顶：仅管理员 / 主设备可改，置顶后所有设备的列表都把它排在最前
+  if (method === 'POST' && pathname === '/api/item/pin') {
+    readBody(req, 4096).then((raw) => {
+      let body = {};
+      try { body = JSON.parse(raw || '{}'); } catch {}
+      const id = String(body.id || '');
+      const it = items.find((x) => x.id === id);
+      if (!it) return json(res, 404, { error: '消息不存在' });
+      const cidPin = cidOf(req, body.cid);
+      if (!canManage(req, cidPin)) return json(res, 403, { error: '只有管理员可以置顶' });
+      if (body.pinned === false) {
+        delete it.pinned;
+        delete it.pinnedAt;
+      } else {
+        it.pinned = true;
+        it.pinnedAt = Date.now();
+      }
+      saveIndex();
+      json(res, 200, { ok: true, pinned: !!it.pinned, pinnedAt: it.pinnedAt || 0 });
+    }).catch(() => json(res, 400, { error: 'bad request' }));
+    return;
+  }
+
   // 修改已发消息的可见范围：只能由原发送者或主设备改
   if (method === 'POST' && pathname === '/api/item/visibility') {
     readBody(req, 4096).then((raw) => {
@@ -2735,6 +2758,14 @@ const onRequest = (req, res) => {
         return t.length === 0 || t.some((x) => samePerson(me.cid, x)) || samePerson(me.cid, it.owner);
       })
       : items.filter((it) => (it.to || []).length === 0);
+    // 全局置顶排在前面；多条置顶之间按置顶时间倒序（最新置顶的在最上）。
+    // 只排 visible 这个副本，items 本身仍保持时间顺序：取消置顶后自然回到原位。
+    visible.sort((a, b) => {
+      const ap = !!a.pinned, bp = !!b.pinned;
+      if (ap !== bp) return ap ? -1 : 1;
+      if (ap && bp && a.pinnedAt !== b.pinnedAt) return (b.pinnedAt || 0) - (a.pinnedAt || 0);
+      return 0;
+    });
     const role = roleOf(req, cid);
     const acc = accOfCid(cid);
     json(res, 200, {

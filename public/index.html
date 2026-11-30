@@ -739,6 +739,28 @@
   .keepbtn.on svg{fill:currentColor;fill-opacity:.16}
   .keepbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
+  /* 全局置顶：图钉按钮只有管理员看得到，钉住的卡片所有设备都排在最前 */
+  .pinbtn{
+    width:20px;height:20px;margin-left:5px;padding:0;border:0;border-radius:6px;
+    display:grid;place-items:center;background:transparent;color:var(--faint);
+    cursor:pointer;opacity:.45;transition:.15s;flex:none;
+  }
+  .pinbtn svg{width:13px;height:13px;display:block}
+  .pinbtn:hover{opacity:1;background:var(--card-2);color:var(--text)}
+  .pinbtn.on{opacity:1;color:var(--accent)}
+  .pinbtn.on svg{fill:currentColor;fill-opacity:.22}
+  .pinbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  /* 置顶徽标：所有人可见，让人一眼知道这条为什么在最上面 */
+  .pin-tag{
+    font-size:9.5px;font-weight:700;color:var(--accent);background:var(--brand-soft);
+    padding:1.5px 5px;border-radius:5px;flex:none;letter-spacing:.2px;
+  }
+  /* 钉住的卡片加一道左侧色条，扫列表时更容易定位 */
+  .card.is-pinned::before{
+    content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;
+    border-radius:0 3px 3px 0;background:var(--accent);opacity:.75;
+  }
+
   /* 自动清理倒计时：删前 1 天才出现的小胶囊，提前给「要没了」的心理预期 */
   .delwarn{
     flex:none;padding:2px 8px;border-radius:999px;white-space:nowrap;
@@ -3312,8 +3334,10 @@
   var IVIS = svgIcon('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>', 1.8);
   var IEDIT = svgIcon('<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="M14.5 5.5l3 3"/>', 1.8);
   var IQUOTE = svgIcon('<path d="M8 7c-2 0-3.5 1.6-3.5 3.6V14H8v-3H6.5v-1c0-.9.7-1.5 1.5-1.5V7zm8 0c-2 0-3.5 1.6-3.5 3.6V14H16v-3h-1.5v-1c0-.9.7-1.5 1.5-1.5V7z"/>', 1.8);
-  // 保留：一枚图钉。点了就被排除在自动清理之外，所以图标常驻、不随 hover 藏
+  // 置顶：图钉。钉住的消息会被排到所有设备列表的最前面（仅管理员可点）
   var IPIN = svgIcon('<path d="M12 17v4"/><path d="M5 16h14v-1.2a2 2 0 0 0-1.1-1.8l-1.6-.8A2 2 0 0 1 15 10.4V7h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v3.4a2 2 0 0 1-1.1 1.8l-1.6.8A2 2 0 0 0 5 14.8Z"/>', 1.7);
+  // 保留：书签。点了就被排除在自动清理之外，所以图标常驻、不随 hover 藏
+  var IBOOKMARK = svgIcon('<path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.5L5 21V4.5a1 1 0 0 1 1-1Z"/>', 1.8);
   var ISHIELD = svgIcon('<path d="M12 3l7 3v5.4c0 4.2-2.9 7.6-7 8.6-4.1-1-7-4.4-7-8.6V6l7-3z"/><path d="M9.4 12.1l1.9 1.9 3.3-3.3"/>', 1.9);
   var ISHIELD_OPEN = svgIcon('<path d="M12 3l7 3v5.4c0 4.2-2.9 7.6-7 8.6-4.1-1-7-4.4-7-8.6V6l7-3z"/>', 1.9);
   var IDEV = svgIcon('<rect x="2" y="5" width="14" height="10" rx="2"/><path d="M6 19h6M11 15v1"/><path d="M18 9h2v6"/>', 1.8);
@@ -5382,8 +5406,9 @@
 
   function makeCard(it) {
     var el = document.createElement('article');
-    el.className = 'card';
+    el.className = 'card' + (it.pinned ? ' is-pinned' : '');
     el.dataset.tg = it.tgAt ? '1' : '';
+    el.dataset.pin = it.pinned ? '1' : '';
     el.dataset.id = it.id;
 
     // 批量选择的勾：平时藏起来，进入选择模式才出现
@@ -5479,6 +5504,13 @@
       ttag.title = '已同步到 Telegram';
       meta.appendChild(ttag);
     }
+    if (it.pinned) {
+      var ptag = document.createElement('span');
+      ptag.className = 'pin-tag';
+      ptag.textContent = '置顶';
+      ptag.title = '已全局置顶，所有设备都会把这条排在最前';
+      meta.appendChild(ptag);
+    }
     // 已读回执：含发送者本人，按设备去重；主设备 / 提权设备可点击查看是谁
     var rpill = buildReadPill(it);
     if (rpill) meta.appendChild(rpill);
@@ -5486,12 +5518,26 @@
     var kbtn = document.createElement('button');
     kbtn.type = 'button';
     kbtn.className = 'keepbtn' + (it.keep ? ' on' : '');
-    kbtn.innerHTML = IPIN;
+    kbtn.innerHTML = IBOOKMARK;
     kbtn.title = it.keep ? '已保留：不会被自动清理（点一下取消）' : '保留这条消息，不让自动清理删掉';
     kbtn.setAttribute('aria-pressed', it.keep ? 'true' : 'false');
     kbtn.onclick = function (e) { e.stopPropagation(); toggleKeep(it, kbtn); };
 
-    meta.appendChild(time); meta.appendChild(kbtn);
+    // 置顶开关：只有管理员看得到，常驻显示。点了这条会排到所有设备列表最前
+    var pinbtn = null;
+    if (state.admin) {
+      pinbtn = document.createElement('button');
+      pinbtn.type = 'button';
+      pinbtn.className = 'pinbtn' + (it.pinned ? ' on' : '');
+      pinbtn.innerHTML = IPIN;
+      pinbtn.title = it.pinned ? '已置顶：所有设备都排在最前（点一下取消）' : '置顶这条消息，让所有设备都排在最前';
+      pinbtn.setAttribute('aria-pressed', it.pinned ? 'true' : 'false');
+      pinbtn.onclick = function (e) { e.stopPropagation(); togglePin(it, pinbtn); };
+    }
+
+    meta.appendChild(time);
+    if (pinbtn) meta.appendChild(pinbtn);
+    meta.appendChild(kbtn);
     // 自动清理倒计时：开了保留天数、这条没标「保留」、且距删除不足 1 天时才提示
     var dw = delWarnInfo(it);
     if (dw) {
@@ -5499,7 +5545,7 @@
       dwEl.className = 'delwarn';
       dwEl.dataset.exp = dw.exp;
       dwEl.textContent = fmtLeft(dw.left) + '后自动清理';
-      dwEl.title = '超过主机设定的保留天数会被服务端自动清理；点旁边的图钉可永久保留这条消息';
+      dwEl.title = '超过主机设定的保留天数会被服务端自动清理；点旁边的书签可永久保留这条消息';
       meta.appendChild(dwEl);
     }
     meta.appendChild(acts);
@@ -7072,6 +7118,48 @@
     });
   }
 
+  /* 全局置顶 / 取消置顶：服务端排在列表最前，本地同步字段与顺序，立即重画 */
+  function togglePin(it, btn) {
+    if (btn && btn.disabled) return;
+    var want = !it.pinned;
+    if (btn) btn.disabled = true;
+    api('/api/item/pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cid: state.cid, id: it.id, pinned: want })
+    }).then(function (d) {
+      it.pinned = !!d.pinned;
+      it.pinnedAt = d.pinnedAt || 0;
+      for (var i = 0; i < allItems.length; i++) {
+        if (allItems[i].id === it.id) { allItems[i].pinned = it.pinned; allItems[i].pinnedAt = it.pinnedAt; break; }
+      }
+      sortPinned(allItems);
+      if (btn) {
+        btn.classList.toggle('on', it.pinned);
+        btn.setAttribute('aria-pressed', it.pinned ? 'true' : 'false');
+        btn.title = it.pinned ? '已置顶：所有设备都排在最前（点一下取消）' : '置顶这条消息，让所有设备都排在最前';
+      }
+      // 本地已重排并落到与服务端一致的状态，同步 sig 避免下次轮询白重画一遍
+      lastSig = allItems.map(function (x) { return x.id + (x.pinned ? 'p' : ''); }).join(',');
+      render(true);
+      toast(it.pinned ? '已置顶，所有设备都会排在最前' : '已取消置顶');
+    }).catch(function (e) {
+      toast(e.message || '操作失败');
+    }).then(function () {
+      if (btn) btn.disabled = false;
+    });
+  }
+
+  // 置顶优先、其次按置顶时间倒序；非置顶保持原（时间）顺序。与服务端 /api/list 一致
+  function sortPinned(arr) {
+    arr.sort(function (a, b) {
+      var ap = !!a.pinned, bp = !!b.pinned;
+      if (ap !== bp) return ap ? -1 : 1;
+      if (ap && bp && a.pinnedAt !== b.pinnedAt) return (b.pinnedAt || 0) - (a.pinnedAt || 0);
+      return 0;
+    });
+  }
+
   /* ---------------- 筛选 / 分页 ---------------- */
   function isImagePart(p) {
     if (!p) return false;
@@ -7496,7 +7584,7 @@
     pk.sort();
     var key = allItems.length + '|' + shown.length + '|' + pageLimit + '|' + view.filter + '|' + view.sender + '|' + view.date + '|' + view.q + '|' + view.layout + '|' +
       (state.pickMode ? '1' : '0') + '|' + pk.join(',') + '|' +
-      shown.map(function (it) { return it.id + (it.tgAt ? 't' : ''); }).join(',');
+      shown.map(function (it) { return it.id + (it.tgAt ? 't' : '') + (it.pinned ? 'p' : ''); }).join(',');
     if (!force && key === lastRenderKey && nodes.size) return;
     lastRenderKey = key;
 
@@ -7505,8 +7593,8 @@
     var frag = document.createDocumentFragment();
     shown.forEach(function (it) {
       var el = nodes.get(it.id);
-      // Telegram 同步状态变了要重画：卡片按 id 缓存，不重画就永远看不到那个标记
-      if (el && (el.dataset.tg === '1') !== !!it.tgAt) {
+      // Telegram / 置顶状态变了要重画：卡片按 id 缓存，不重画就永远看不到标记与徽标
+      if (el && ((el.dataset.tg === '1') !== !!it.tgAt || (el.dataset.pin === '1') !== !!it.pinned)) {
         var re = makeCard(it);
         el.replaceWith(re);
         nodes.set(it.id, re);
@@ -7636,7 +7724,7 @@
       if (!d || !Array.isArray(d.items)) return false;
       applyHello(d);
       allItems = d.items || [];
-      lastSig = allItems.map(function (x) { return x.id; }).join(',');
+      lastSig = allItems.map(function (x) { return x.id + (x.pinned ? 'p' : ''); }).join(',');
       render(true);
       return true;
     } catch (e) { return false; }
@@ -7769,7 +7857,8 @@
       saveListCache(d);          // 主机在线时把最新列表存入 localStorage，供离线刷新还原
       checkVersion();            // 顺便比对服务端版本，有升级就提示硬刷新
       noticeIncoming(allItems);
-      var sig = allItems.map(function (x) { return x.id; }).join(',');
+      // sig 带上 id 顺序与置顶状态：别人置顶/取消时顺序或标记变了，才会重画
+      var sig = allItems.map(function (x) { return x.id + (x.pinned ? 'p' : ''); }).join(',');
       if (!force && sig === lastSig) { detectEdits(); detectNotes(); tickTimes(); return; }
       lastSig = sig;
       refreshSenders();
