@@ -11761,6 +11761,10 @@
   if (datePop) datePop.addEventListener('click', function (e) {
     var nav = e.target.closest ? e.target.closest('.cal-nav') : null;
     if (nav) {
+      // renderCalendar() 会整棵重建 datePop.innerHTML，刚点的箭头会脱离文档树。
+      // 不拦住冒泡的话，document 的「点外部关闭」拿 contains(e.target) 判定必然为 false，
+      // 于是翻个月就把整个日历面板误关掉。
+      e.stopPropagation();
       var d = new Date(calY, calM + Number(nav.dataset.nav), 1);
       calY = d.getFullYear(); calM = d.getMonth();
       renderCalendar();
@@ -11784,6 +11788,10 @@
 
   // 点面板外部 / Esc / 滚动 / 缩放 → 收起
   document.addEventListener('click', function (e) {
+    // 兜底：若这次点击的目标已被某个面板 handler 用 innerHTML 重建摘出文档树，
+    // 下面所有 contains(e.target) 都会是 false，会误判成「点了面板外面」。
+    // 用 isConnected 挡掉——脱离文档的点击目标不该触发关闭。
+    if (!e.target || !e.target.isConnected) return;
     if (!senderPop || !datePop || !layoutPop || !pickPop) return;
     if (senderPop.hidden && datePop.hidden && layoutPop.hidden && pickPop.hidden) return;
     if (senderPop.contains(e.target) || datePop.contains(e.target) || layoutPop.contains(e.target) || pickPop.contains(e.target)) return;
