@@ -406,6 +406,15 @@
   }
   .card[data-tg="1"] .read-pill, .read-pill{} /* 保持与 tg 标签视觉层级一致 */
 
+  /* 搜索命中数：放卡片头部 meta，长文本折叠时不会被一起收起 */
+  .hit-pill{
+    display:inline-flex;align-items:center;flex:none;
+    font-size:10px;font-weight:700;line-height:1;
+    color:var(--accent);background:var(--accent-soft);
+    padding:2px 6px;border-radius:99px;white-space:nowrap;
+  }
+  :root[data-theme="dark"] .hit-pill{color:#a9b8ff}
+
   /* 选择对象的列表 */
   .pick-list{margin-top:14px;display:flex;flex-direction:column;gap:2px;max-height:52vh;overflow:auto;margin-right:-6px;padding-right:6px}
   .pick-row{
@@ -2092,6 +2101,12 @@
   .shots .thumb{width:100%;height:100%;object-fit:cover;border-radius:10px;min-height:0}
   .shots.n1 .thumb{width:auto;max-width:100%;height:auto;max-height:320px;justify-self:start;object-fit:fill}
   .shots.n2 .thumb,.shots.n3 .thumb{aspect-ratio:1/1;max-height:none}
+  /* 图片文件名：低调一行，给搜索命中一个可见落点（不抢缩略图视觉） */
+  .shot-names{
+    grid-column:1/-1;min-width:0;padding:0 2px;
+    font-size:10px;line-height:1.35;color:var(--faint);opacity:.82;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
   .card > .text-body + .text-body{margin-top:10px}
   .card > .shots + .text-body,.card > .shots + .file{margin-top:10px}
   .card > .file{margin-top:10px}
@@ -2856,7 +2871,7 @@
     <div class="tb-row tb-bot">
       <div class="search" id="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-        <input id="q" type="search" placeholder="搜内容 / 文件名" autocomplete="off" aria-label="搜索内容">
+        <input id="q" type="search" placeholder="搜内容 / 文件名 / 发送人 / 补充" autocomplete="off" aria-label="搜索内容">
         <button class="q-clear" id="qClear" type="button" hidden aria-label="清除搜索">✕</button>
       </div>
       <div class="filter-btns">
@@ -5630,6 +5645,7 @@
 
     el._it = it;
     refreshEditedBadge(el, it);
+    applyHighlights(el, it, view.q);
     return el;
   }
 
@@ -5857,6 +5873,7 @@
   }
 
   function buildBody(el, it) {
+    el._hlSig = '';   // 正文重建，旧高亮随节点一起没了，强制下次重新注入
     Array.prototype.slice.call(el.querySelectorAll('.bnode, .more')).forEach(function (n) { n.remove(); });
 
     // 引用卡：贴在内容区最上方，点它跳回被引用的原消息
@@ -5898,6 +5915,8 @@
             note.className = 'img-broken';
             note.textContent = '图片无法显示（文件可能已损坏或不完整）';
             grid.appendChild(note);
+            var sn = grid.querySelector('.shot-names');
+            if (sn) sn.remove();
           }
         };
         grid.appendChild(img);
@@ -5908,6 +5927,13 @@
         morePic.textContent = '+' + (run.length - 1);
         grid.appendChild(morePic);
       }
+      // 低调的文件名行：既是「这图叫什么」的可见信息，也是搜索命中图片名时的高亮落点
+      var nameLine = document.createElement('div');
+      nameLine.className = 'shot-names';
+      var nameText = run.map(function (p) { return p.name || '图片'; }).join(' · ');
+      nameLine.textContent = nameText;
+      nameLine.title = '图片文件名：' + nameText;
+      grid.appendChild(nameLine);
       grid.classList.add('bnode');
       appendBodyNode(el, grid);
       run = [];
@@ -6126,6 +6152,7 @@
       if (meta) meta.style.opacity = '';
       wrap.remove();
       buildBody(el, it);
+      applyHighlights(el, it, view.q);
       maybeClamp(el);
     }
     cancel.onclick = function (e) { e.stopPropagation(); exitEdit(); };
@@ -6147,6 +6174,7 @@
           if (meta) meta.style.opacity = '';
           wrap.remove();
           buildBody(el, it);
+          applyHighlights(el, it, view.q);
           maybeClamp(el);
           refreshEditedBadge(el, it);
           toast('已更新');
@@ -6504,6 +6532,11 @@
         img.onclick = function () { openLbParts(parts, i); markRead(it); };
         grid.appendChild(img);
       });
+      var cap = document.createElement('div');
+      cap.className = 'shot-names';
+      cap.textContent = imgs.map(function (p) { return p.name || '图片'; }).join(' · ');
+      cap.title = '图片文件名：' + cap.textContent;
+      grid.appendChild(cap);
       main.appendChild(grid);
     }
 
@@ -6554,6 +6587,7 @@
   }
 
   function buildNotes(el, it) {
+    el._hlSig = '';   // 补充区重建，命中数/高亮要跟着重算
     var wrap = el._notes;
     // 补充区重建时保留用户手动展开的状态，轮询来了新补充也不会把它又折回去
     var wasOpen = wrap && wrap._notesOpen === true;
@@ -6942,6 +6976,7 @@
         // 正在写补充（或已挂了待发附件）时先别重建，免得打断输入
         if (el2._notes && el2._notes._dirty) return;
         buildNotes(el2, it);
+        applyHighlights(el2, it, view.q);   // 新的补充说明也可能命中搜索词
         syncMasonry();
       }
     });
@@ -7224,17 +7259,104 @@
     if (f === 'file') return parts.some(function (p) { return p.kind === 'file' && !isImagePart(p); });
     return true;
   }
-  function matchQuery(it) {
-    var q = view.q;
-    if (!q) return true;
-    if ((it.from || '').toLowerCase().indexOf(q) >= 0) return true;
-    var parts = it.parts || [];
-    for (var i = 0; i < parts.length; i++) {
-      var p = parts[i];
-      var s = p.kind === 'text' ? p.text : p.name;
-      if (s && String(s).toLowerCase().indexOf(q) >= 0) return true;
+  /** 子串出现次数（非重叠、大小写不敏感）；上限防病态长文本卡死 */
+  function hitCount(s, q) {
+    if (!s || !q) return 0;
+    var low = String(s).toLowerCase(), n = 0, from = 0, at;
+    while ((at = low.indexOf(q, from)) >= 0) {
+      n++;
+      from = at + Math.max(1, q.length);
+      if (n > 9999) break;
     }
-    return false;
+    return n;
+  }
+  function partHitCount(p, q) {
+    if (!p) return 0;
+    return hitCount(p.kind === 'text' ? p.text : p.name, q);
+  }
+  /** 一条内容里搜索词的命中总次数：发送人 + 正文/文件名 + 补充说明（含补充里的附件名） */
+  function itemHits(it, q) {
+    q = String(q || '').toLowerCase();
+    if (!q || !it) return 0;
+    var n = hitCount(it.from, q);
+    (it.parts || (it.text ? [{ kind: 'text', text: it.text }] : [])).forEach(function (p) {
+      n += partHitCount(p, q);
+    });
+    (it.notes || []).forEach(function (nt) {
+      notePartsOf(nt).forEach(function (p) { n += partHitCount(p, q); });
+    });
+    return n;
+  }
+  function matchQuery(it) {
+    return !view.q || itemHits(it, view.q) > 0;
+  }
+
+  /* ---- 搜索命中高亮：只动文本节点，不碰标签/属性。改搜索词时幂等重建 ---- */
+  /** 清掉上次搜索包的 mark，还原成纯文本（相邻文本节点合并回去，避免反复搜索把 DOM 切碎） */
+  function clearHighlights(el) {
+    var marks = el.querySelectorAll('mark.qh');
+    if (!marks.length) return;
+    for (var i = 0; i < marks.length; i++) {
+      var m = marks[i];
+      if (m.parentNode) m.parentNode.replaceChild(document.createTextNode(m.textContent), m);
+    }
+    el.querySelectorAll('.who, .text-body, .note-text, .fname, .mf-nm, .shot-names').forEach(function (n) {
+      if (n.normalize) n.normalize();
+    });
+  }
+  /** 在单个容器的文本节点里包 <mark class="qh"> */
+  function highlightIn(root, q) {
+    if (!root || !q) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        if (!node.nodeValue || node.nodeValue.toLowerCase().indexOf(q) < 0) return NodeFilter.FILTER_REJECT;
+        var p = node.parentNode;
+        if (p && /^(SCRIPT|STYLE|TEXTAREA|MARK)$/.test(p.nodeName)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var targets = [];
+    while (walker.nextNode()) targets.push(walker.currentNode);
+    targets.forEach(function (node) {
+      var text = node.nodeValue, low = text.toLowerCase();
+      var frag = document.createDocumentFragment(), from = 0, at;
+      while ((at = low.indexOf(q, from)) >= 0) {
+        if (at > from) frag.appendChild(document.createTextNode(text.slice(from, at)));
+        var mk = document.createElement('mark');
+        mk.className = 'qh';
+        mk.textContent = text.slice(at, at + q.length);
+        frag.appendChild(mk);
+        from = at + q.length;
+      }
+      if (from < text.length) frag.appendChild(document.createTextNode(text.slice(from)));
+      if (node.parentNode) node.parentNode.replaceChild(frag, node);
+    });
+  }
+  /** 幂等入口：清旧 → 重算命中数徽标（放 meta，不被折叠）→ 给可见字段文本包高亮 */
+  function applyHighlights(el, it, q) {
+    if (!el) return;
+    q = String(q || '').toLowerCase();
+    var n = q ? itemHits(it, q) : 0;
+    // 轮询/勾选引起的重绘不必反复切 DOM：幂等归幂等，划词选区会被 Range 重建打断。
+    // buildBody / buildNotes 重建正文时会把 _hlSig 清空，强制重新注入高亮。
+    var sig = q + '|' + n + '|' + (it.notesVer || 0) + '|' + (it.editedAt || 0);
+    if (el._hlSig === sig) return;
+    el._hlSig = sig;
+    clearHighlights(el);
+    var pill = el.querySelector('.hit-pill');
+    if (!q || !n) { if (pill) pill.remove(); return; }
+    if (!pill) {
+      pill = document.createElement('span');
+      pill.className = 'hit-pill';
+      var meta = el.querySelector('.meta'), when = el.querySelector('.when');
+      if (meta && when && when.parentNode === meta) meta.insertBefore(pill, when.nextSibling);
+      else if (meta) meta.appendChild(pill);
+    }
+    pill.textContent = n + ' 处匹配';
+    pill.title = '「' + q + '」在这条内容里共命中 ' + n + ' 处';
+    el.querySelectorAll('.who, .text-body, .note-text, .fname, .mf-nm, .shot-names').forEach(function (node) {
+      highlightIn(node, q);
+    });
   }
   function matchSender(it) {
     if (!view.sender) return true;
@@ -7649,6 +7771,8 @@
         fresh.push(re);
       }
       if (!el) { el = makeCard(it); nodes.set(it.id, el); fresh.push(el); }
+      // 搜索词变化时复用旧卡片，必须在这里幂等刷新高亮与命中数，否则旧 mark 残留
+      applyHighlights(el, it, view.q);
       el.classList.toggle('sel', state.picked.has(it.id));
       frag.appendChild(el);
       seen.add(it.id);
