@@ -2203,6 +2203,35 @@
   .feed.lay-masonry.cols-3 .card.sz-s .text-body.clamp{font-size:13px;line-height:1.5;max-height:4.5em}
   .feed.lay-masonry.cols-3 .fico{width:28px;height:28px;border-radius:8px}
 
+  /* 窄列（手机双列 / 小窗双列）：每列只有 160px 上下，沿用三列的收缩语言。
+     徽标单独压一档——置顶、命中数、已读都要留着，但别把头部撑成三行。 */
+  .feed.lay-masonry.cols-narrow{column-gap:7px}
+  .feed.lay-masonry.cols-narrow .mcol > .card{margin-bottom:8px}
+  .feed.lay-masonry.cols-narrow .meta{gap:5px;row-gap:3px;font-size:11px}
+  .feed.lay-masonry.cols-narrow .who{max-width:72px}
+  .feed.lay-masonry.cols-narrow .read-pill{padding:2px 5px;font-size:10px}
+  .feed.lay-masonry.cols-narrow .hit-pill{padding:2px 5px;font-size:9.5px}
+  .feed.lay-masonry.cols-narrow .pin-group{margin-left:0;gap:1px}
+  .feed.lay-masonry.cols-narrow .card.sz-l{padding:9px 9px 11px}
+  .feed.lay-masonry.cols-narrow .card.sz-l .shots{margin:4px -9px 0}
+  .feed.lay-masonry.cols-narrow .card.sz-l .text-body,
+  .feed.lay-masonry.cols-narrow .card.sz-l .text-body.clamp{max-height:4.5em}
+  .feed.lay-masonry.cols-narrow .card.sz-m{padding:9px 10px}
+  .feed.lay-masonry.cols-narrow .card.sz-m .text-body,
+  .feed.lay-masonry.cols-narrow .card.sz-m .text-body.clamp{max-height:6em}
+  .feed.lay-masonry.cols-narrow .card.sz-s{padding:8px 9px;border-radius:12px}
+  .feed.lay-masonry.cols-narrow .card.sz-s .text-body,
+  .feed.lay-masonry.cols-narrow .card.sz-s .text-body.clamp{font-size:13px;line-height:1.5;max-height:4.5em}
+  .feed.lay-masonry.cols-narrow .fico{width:28px;height:28px;border-radius:8px}
+  /* 窄列文件行：图标按钮 + 下载挤在一行时，文件名会被 break-all 竖着折成好几行。
+     让操作组整组落到第二行右对齐，文件名独占上面一整行。 */
+  .feed.lay-masonry.cols-narrow .file{flex-wrap:wrap;row-gap:5px;gap:6px}
+  .feed.lay-masonry.cols-narrow .file-ops{flex:1 1 100%;margin-left:0;justify-content:flex-end}
+  .feed.lay-masonry.cols-narrow .fname{font-size:12.5px;word-break:break-word}
+  .feed.lay-masonry.cols-narrow .dl{height:27px;padding:0 7px;font-size:11.5px}
+  .feed.lay-masonry.cols-narrow .acts{gap:1px}
+  .feed.lay-masonry.cols-narrow .acts .icon{width:22px;height:22px}
+
   /* 非默认视图：只有胶囊 / 顶部收起按钮能展开 / 收起，卡片其它地方不响应（框选文字不误触） */
   .feed:not(.lay-default) .card{cursor:default}
   /* 被裁切的卡片：正文自身已有渐隐 mask，展开胶囊走文档流排在正文与补充说明之间，
@@ -7536,11 +7565,23 @@
     for (var i = 0; i < LAYOUTS.length; i++) if (LAYOUTS[i].id === id) return LAYOUTS[i];
     return LAYOUTS[0];
   }
-  /** 某个布局在当前宽度下真正能排几列。wantCols() 与提示共用这一份判断，避免两处阈值走偏。 */
+  /** 信息流真正的可用宽度。以前按 window.innerWidth 判列数，但 .wrap 有 max-width:760px，
+      宽窗口下内容封顶约 732px，窄窗口又要扣掉左右各 14px padding —— 两个方向都对不齐。
+      统一以 .feed 的内容宽为准，上面 CSS 注释说的「按容器宽度」才算数。 */
+  function feedWidth() {
+    var el = $('feed');
+    if (!el) return window.innerWidth;
+    var w = el.clientWidth;
+    return w > 0 ? w : window.innerWidth;
+  }
+  /** 某个布局在当前宽度下真正能排几列。wantCols() 与提示共用这一份判断，避免两处阈值走偏。
+      阈值按 .feed 内容宽：MIN2 约合手机 348px 视口（360/375 都能双列），
+      MIN3 约合 720px 视口（沿用原来的三列门槛，不再一刀切进单列）。 */
   function colsFor(id, w) {
-    w = (typeof w === 'number') ? w : window.innerWidth;
-    if (id === 'masonry3') return w <= 520 ? 1 : (w <= 720 ? 2 : 3);
-    if (id === 'masonry') return w <= 640 ? 1 : 2;
+    w = (typeof w === 'number') ? w : feedWidth();
+    var MIN2 = 320, MIN3 = 690;
+    if (id === 'masonry3') return w < MIN2 ? 1 : (w < MIN3 ? 2 : 3);
+    if (id === 'masonry') return w < MIN2 ? 1 : 2;
     return 1;
   }
   function colsLabel(n) { return n === 1 ? '单列' : n === 2 ? '双列' : '三列'; }
@@ -7670,10 +7711,13 @@
   var feedCards = [];       // 列表里按时间顺序排列的卡片元素
   var lastCols = colsFor(view.layout);  // 上次生效的列数：只在跨档时提示，拖动窗口不刷屏
   function wantCols() {
-    return colsFor(feed.classList.contains('cols-3') ? 'masonry3' : 'masonry', window.innerWidth);
+    return colsFor(feed.classList.contains('cols-3') ? 'masonry3' : 'masonry');
   }
   function syncMasonry() {
     var on = feed.classList.contains('lay-masonry');
+    // 窄列标记：手机双列 / 小窗三列时每列只有 160px 上下，走一套收缩规则。
+    // 阈值取容器宽 420（约合视口 448px），只影响 375/390/430 这些手机档。
+    feed.classList.toggle('cols-narrow', feedWidth() < 420);
     var old = Array.prototype.slice.call(feed.querySelectorAll(':scope > .mcol'));
     if (!on) {
       if (!old.length) return;
@@ -7721,7 +7765,7 @@
 
   /** 把当前布局套到列表和每张卡上。卡片 DOM 是复用的，所以每次渲染都刷一遍尺寸档。 */
   function applyLayoutClasses() {
-    feed.classList.remove('lay-default', 'lay-compact', 'lay-masonry', 'lay-masonry3', 'cols-3');
+    feed.classList.remove('lay-default', 'lay-compact', 'lay-masonry', 'lay-masonry3', 'cols-3', 'cols-narrow');
     feed.classList.add('lay-' + view.layout);
     var masonry = view.layout === 'masonry' || view.layout === 'masonry3';
     // 三列复用交错视图的全部卡片规则，只多挂一个列数修饰类
