@@ -351,19 +351,18 @@
     position:relative;
     height:8px;margin-top:1px;cursor:ns-resize;touch-action:none;
     display:flex;align-items:center;justify-content:center;
-    border-radius:99px;transition:background .18s,box-shadow .18s;
   }
   /* 8px 只是布局高度；命中区上下各多 6px，拖拽/双击照样好点，不再占 11px */
   .cmp-resize:before{content:"";position:absolute;left:0;right:0;top:-6px;bottom:-6px}
-  /* 视觉把手：默认一小条第 2px 线；hover 亮成品牌色、拉宽并浮出胶囊底，
-     比原来「灰条变蓝」多点层次，也不额外占高度。 */
+  /* 视觉把手：默认一小条细线；hover 亮成品牌色，并用一圈 spread 做胶囊底——
+     底色只贴着把手，不再铺满整条（整行是 flex 容器，直接上底色会拖得很长）。 */
   .cmp-resize span{
     width:28px;height:3px;border-radius:99px;background:var(--line);
     transition:width .18s,background .18s,box-shadow .18s;
   }
-  .cmp-resize:hover,.cmp-resize.dragging{background:var(--accent-soft)}
   .cmp-resize:hover span,.cmp-resize.dragging span{
-    width:40px;background:var(--accent);box-shadow:0 1px 5px -1px rgba(76,110,245,.55);
+    width:32px;background:var(--accent);
+    box-shadow:0 0 0 5px var(--accent-soft),0 1px 5px -1px rgba(76,110,245,.55);
   }
 
   /* ---------------- 输入区 ---------------- */
