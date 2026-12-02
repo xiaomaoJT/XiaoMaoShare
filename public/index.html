@@ -233,8 +233,7 @@
   /* set-tab 的 hover 垫层同样被玻璃覆盖压掉，补一层可感知的 hover 反馈 */
   :root[data-theme="glass"] .set-tab:hover{background:rgba(255,255,255,.72)}
   /* 顶栏 / 输入条要长期驻留视线里，玻璃强度比普通卡片再高一档 */
-  :root[data-theme="glass"] .top,
-  :root[data-theme="glass"] .composer-bar{
+  :root[data-theme="glass"] .top{
     -webkit-backdrop-filter:blur(26px) saturate(185%);
     backdrop-filter:blur(26px) saturate(185%);
   }
@@ -322,29 +321,18 @@
      留 80px+ 呼吸区，不把内容一路铺到屏幕边。 */
   html.feed-wide{--content-max:1280px}
 
-  /* 输入条：滚动时吸顶悬浮 */
+  /* 输入条：滚动时吸顶悬浮。底色/毛玻璃挂在内层 wrap 上 —— 宽度和内容区一致、
+     四角带圆角，不再是一条把页面切成两半的通栏底色。
+     底色保持不透：半透明会让滚动中的消息从卡片下方透出来，像「一行字被切掉一半」。 */
   .composer-bar{
     position:sticky; top:var(--shell-top-h); z-index:25;
-    padding:9px 0 8px;
-    /* 这里必须完全不透：以前用半透明 + blur，滚动时消息会从输入卡下方的
-       8px 缝里透出来，视觉上是「一行字被切掉一半」，看着像坏了。
-       做法是 header 同色叠在页面那份 fixed 渐变上 —— 观感与背后完全一致，
-       但底下什么都不透。渐变用 fixed，和 body 的 background-attachment 对齐 */
-    background-color:var(--bg);
-    background-image:linear-gradient(var(--header),var(--header)),var(--bg-image);
-    background-attachment:fixed;
-    background-repeat:no-repeat;
-    transition:box-shadow .22s, border-color .22s;
-    border-bottom:1px solid transparent;
+    padding:0;background:none;border:0;box-shadow:none;
   }
-  .composer-bar:after{
-    content:''; position:absolute; left:0; right:0; bottom:-11px; height:11px;
-    background:linear-gradient(to bottom, var(--header), transparent);
-    opacity:0; transition:opacity .22s; pointer-events:none;
-  }
-  .composer-bar.stuck{border-bottom-color:var(--line);box-shadow:0 10px 24px -20px rgba(16,24,40,.55)}
-  .composer-bar.stuck:after{opacity:1}
-  .composer-wrap{max-width:var(--content-max);margin:0 auto;padding:0 14px}
+  .composer-wrap{max-width:var(--content-max);margin:0 auto;padding:9px 14px 8px}
+  /* 阴影跟着卡片走，别画在透明的整条 bar 上（那会露出一条矩形影子） */
+  .composer-bar.stuck .composer{box-shadow:var(--shadow),0 10px 24px -20px rgba(16,24,40,.55)}
+  /* 收起后只留一条细胶囊，上下留白跟着收掉 */
+  .composer-bar.folded .composer-wrap{padding:4px 14px}
 
   /* 输入区收起 / 展开：收起后只留一条细胶囊，sticky 仍在，随时点开 */
   .composer-bar.folded .composer{display:none}
@@ -1955,6 +1943,10 @@
 
   /* ---- 设备授权管理 ---- */
   .dev-sec{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+  /* 传输面板：上下留白和三组之间的间距都放宽，别挤成一坨 */
+  .transfer-sec{margin-top:24px;padding-top:20px;padding-bottom:14px}
+  .transfer-sec .dev-head{margin-bottom:8px}
+  .transfer-sec .keep-seg{margin:4px 0 18px;gap:8px}
   .dev-head{
     display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650;
     letter-spacing:.3px;color:var(--sub);text-transform:uppercase;margin-bottom:2px;
@@ -2793,11 +2785,8 @@
      --composer-h 由 ResizeObserver 实测写入：字号、附件、拖拽手柄、收起都会改变高度。 */
   html[data-shell="bottom"] .composer-bar{
     position:fixed;left:0;right:0;bottom:0;top:auto;z-index:45;
-    border-top:1px solid var(--line);border-bottom:0;
-    box-shadow:0 -12px 30px -22px rgba(16,24,40,.55);
   }
-  html[data-shell="bottom"] .composer-bar:after{display:none}
-  html[data-shell="bottom"] .composer-bar.stuck{border-bottom-color:transparent;box-shadow:0 -12px 30px -22px rgba(16,24,40,.55)}
+  html[data-shell="bottom"] .composer{box-shadow:var(--shadow),0 -12px 30px -22px rgba(16,24,40,.55)}
   /* 输入区挪到窗口底部后，拖拽手柄要跟着翻到卡片上沿——仍在下面就会贴着屏幕边，够不着 */
   html[data-shell="bottom"] .composer{display:flex;flex-direction:column}
   html[data-shell="bottom"] .cmp-resize{order:-1;margin:0 0 5px}
@@ -2853,10 +2842,8 @@
   /* 竖栏下输入区同样置底，只是左边让出竖栏宽度 */
   html[data-rail="on"] .composer-bar{
     position:fixed;left:var(--shell-rail-w);right:0;bottom:0;top:auto;z-index:45;
-    border-top:1px solid var(--line);border-bottom:0;
-    box-shadow:0 -12px 30px -22px rgba(16,24,40,.55);
   }
-  html[data-rail="on"] .composer-bar:after{display:none}
+  html[data-rail="on"] .composer{box-shadow:var(--shadow),0 -12px 30px -22px rgba(16,24,40,.55)}
   html[data-rail="on"] .composer{display:flex;flex-direction:column}
   html[data-rail="on"] .cmp-resize{order:-1;margin:0 0 5px}
   html[data-rail="on"] .wrap{padding-bottom:calc(var(--composer-h,180px) + 24px)}
@@ -4412,7 +4399,7 @@
       icon: '<rect x="2.5" y="4" width="5.5" height="9" rx="1.8"/><rect x="9.2" y="4" width="5.5" height="6" rx="1.8"/><rect x="15.9" y="4" width="5.5" height="10" rx="1.8"/><rect x="2.5" y="15" width="5.5" height="5" rx="1.8"/><rect x="9.2" y="12" width="5.5" height="8" rx="1.8"/><rect x="15.9" y="16" width="5.5" height="4" rx="1.8"/>'
     },
     {
-      id: 'masonry4', name: '四列视图', desc: '宽屏铺开，更多内容一屏看完',
+      id: 'masonry4', name: '多列视图', desc: '宽屏铺开，更多内容一屏看完',
       icon: '<rect x="2" y="4" width="4.2" height="9" rx="1.5"/><rect x="7.4" y="4" width="4.2" height="6" rx="1.5"/><rect x="12.8" y="4" width="4.2" height="10" rx="1.5"/><rect x="18.2" y="4" width="3.8" height="7" rx="1.5"/><rect x="2" y="15" width="4.2" height="5" rx="1.5"/><rect x="7.4" y="12" width="4.2" height="8" rx="1.5"/><rect x="12.8" y="16" width="4.2" height="4" rx="1.5"/><rect x="18.2" y="13" width="3.8" height="7" rx="1.5"/>'
     }
   ];
@@ -11151,7 +11138,7 @@
    */
   function buildTransferPane() {
     var wrap = document.createElement('div');
-    wrap.className = 'dev-sec';
+    wrap.className = 'dev-sec transfer-sec';
 
     var SET_KEY = {};
     SET_KEY[UPRATE_KEY] = 'uprate';
@@ -12170,9 +12157,6 @@
     if (state.admin) {
       whoPop.appendChild(whoMenuItem(IUP, '传输设置', function () {
         var body = buildTransferPane();
-        body.style.marginTop = '0';
-        body.style.paddingTop = '0';
-        body.style.borderTop = '0';
         Dialog.open({
           title: '传输设置',
           desc: '限速 / 并发 / 分片对所有设备生效，改完自动同步，不用刷新页面。',
@@ -12338,9 +12322,15 @@
     try { saved = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
     function maxH() { return Math.max(96, Math.round(window.innerHeight * 0.4)); }
     if (saved >= 48) composer.style.setProperty('--blk-h', Math.min(saved, maxH()) + 'px');
-    var active = false, y0 = 0, h0 = 0;
+    var active = false, y0 = 0, h0 = 0, dir = 1;
+    // 输入置底时手柄在卡片上沿：往上拖才是「拉高」，方向要反过来
+    function bottomShell() {
+      var root = document.documentElement;
+      return root.getAttribute('data-shell') === 'bottom' || root.getAttribute('data-rail') === 'on';
+    }
     grip.addEventListener('pointerdown', function (e) {
       active = true; y0 = e.clientY;
+      dir = bottomShell() ? -1 : 1;
       h0 = parseFloat(getComputedStyle(composer).getPropertyValue('--blk-h')) || 48;
       grip.classList.add('dragging');
       try { grip.setPointerCapture(e.pointerId); } catch (err) {}
@@ -12348,7 +12338,7 @@
     });
     grip.addEventListener('pointermove', function (e) {
       if (!active) return;
-      var h = Math.max(48, Math.min(maxH(), h0 + (e.clientY - y0)));
+      var h = Math.max(48, Math.min(maxH(), h0 + dir * (e.clientY - y0)));
       composer.style.setProperty('--blk-h', h + 'px');
     });
     function end() {
@@ -12380,7 +12370,7 @@
     if (max < 8) return null;            // 不足一屏，没有可滚的东西
     // 输入置底时滚动条轨道也要短一截，不然滑块会钻到固定输入条底下
     var reserved = 0;
-    if (doc.getAttribute('data-shell') === 'bottom') {
+    if (doc.getAttribute('data-shell') === 'bottom' || doc.getAttribute('data-rail') === 'on') {
       reserved = parseFloat(getComputedStyle(doc).getPropertyValue('--composer-h')) || 180;
     }
     var vh = Math.max(120, winH - reserved);
