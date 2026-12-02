@@ -335,6 +335,34 @@
   .composer-bar.stuck:after{opacity:1}
   .composer-wrap{max-width:760px;margin:0 auto;padding:0 14px}
 
+  /* 输入区收起 / 展开：收起后只留一条细胶囊，sticky 仍在，随时点开 */
+  .composer-bar.folded .composer{display:none}
+  .cmp-fold{
+    width:30px;height:30px;flex:none;padding:0;border:0;border-radius:9px;
+    background:var(--card-2);color:var(--faint);cursor:pointer;
+    display:grid;place-items:center;transition:.15s;
+  }
+  .cmp-fold:hover{background:var(--line-soft);color:var(--text)}
+  .cmp-fold svg{width:14px;height:14px;display:block}
+  .cmp-peek{
+    display:flex;align-items:center;justify-content:center;gap:7px;
+    width:100%;height:36px;border:1px solid var(--line);border-radius:12px;
+    background:var(--card);color:var(--sub);font:inherit;font-size:12.5px;cursor:pointer;
+    box-shadow:var(--shadow-sm);transition:.15s;
+  }
+  .cmp-peek:hover{border-color:var(--accent);color:var(--accent)}
+  .cmp-peek[hidden]{display:none}
+  .cmp-peek svg{width:14px;height:14px;display:block}
+  /* 底部拖拽手柄：改变 --blk-h，文字块跟着变高，附件块不受影响 */
+  .cmp-resize{
+    height:11px;margin-top:1px;cursor:ns-resize;touch-action:none;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .cmp-resize span{
+    width:36px;height:3px;border-radius:2px;background:var(--line);transition:background .15s;
+  }
+  .cmp-resize:hover span,.cmp-resize.dragging span{background:var(--accent)}
+
   /* ---------------- 输入区 ---------------- */
   .composer{
     background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;
@@ -551,7 +579,7 @@
   }
   .fchip{
     display:inline-flex;align-items:center;gap:5px;
-    height:23px;padding:0 9px;border:0;border-radius:999px;background:transparent;
+    height:29px;padding:0 9px;border:0;border-radius:999px;background:transparent;
     color:var(--sub);font-family:inherit;font-size:12px;font-weight:550;cursor:pointer;
     white-space:nowrap;
     transition:color .15s ease,background .15s ease,box-shadow .15s ease;
@@ -584,7 +612,7 @@
   }
   .search input::placeholder{color:var(--faint)}
   .search input::-webkit-search-cancel-button{display:none}
-  .q-clear{border:0;background:none;color:var(--faint);cursor:pointer;font-size:11px;padding:2px 1px;line-height:1}
+  .q-clear{width:20px;height:20px;flex:none;border:0;background:none;color:var(--faint);cursor:pointer;font-size:11px;padding:0;line-height:1;display:grid;place-items:center}
   .q-clear:hover{color:var(--text)}
   .q-clear[hidden]{display:none}
   mark.qh{background:rgba(76,110,245,.24);color:inherit;border-radius:3px;padding:0 1px}
@@ -622,7 +650,7 @@
   .fbtn:focus-visible{outline:2px solid rgba(var(--t,76,110,245),.85);outline-offset:2px}
   .fbtn .fbtn-txt{max-width:112px;overflow:hidden;text-overflow:ellipsis}
   /* 布局切换：宽屏显示「图标 + 当前视图名」，窄屏收成纯图标给筛选 tag 让位 */
-  .fbtn.layout-btn{height:25px;padding:0 9px 0 7px;gap:5px;flex:none}
+  .fbtn.layout-btn{height:29px;padding:0 9px 0 7px;gap:5px;flex:none}
   .fbtn.layout-btn svg{width:13px;height:13px}
   .fbtn.layout-btn .fbtn-txt{max-width:72px;overflow:hidden;text-overflow:ellipsis}
 
@@ -654,6 +682,16 @@
     .fbtn.layout-btn{width:25px}
     .fbtn:not(.on) .fbtn-txt{display:none}
     .fbtn.on .fbtn-txt{max-width:76px}
+  }
+  /* 桌面拖到最窄（主窗口 640）时，发送人 / 日期也收成纯图标，把位置让给搜索框。
+     必须放在 560 那条之后，才能盖住「.fbtn.on 保留文字」的规则；选中态靠底色加深区分。 */
+  @media (max-width:700px){
+    #senderBtn, #dateBtn{padding:0;width:29px;justify-content:center;gap:0}
+    #senderBtn .fbtn-txt, #dateBtn .fbtn-txt{display:none}
+    #senderBtn.on, #dateBtn.on{
+      background:rgba(var(--t,100,116,139),.3);
+      border-color:rgba(var(--t,100,116,139),.85);
+    }
   }
   @media (max-width:400px){
     .fchip{padding:0 7px}
@@ -1945,8 +1983,10 @@
   /* ---- 输入区：文字块 / 附件块，可任意交替 ---- */
   .blocks{display:flex;flex-direction:column;gap:1px;min-height:48px}
   .blk-tx{
-    width:100%;min-height:48px;max-height:40vh;resize:none;border:0;outline:0;overflow-y:auto;
-    background:transparent;color:var(--text);font:inherit;line-height:1.62;padding:8px 6px;display:block;
+    /* --blk-h 由输入区底部的拖拽手柄控制；字号跟着 --tfs 一起变，
+       以前这里只写 font:inherit，外观设置里切字号时输入区纹丝不动。 */
+    width:100%;min-height:var(--blk-h,48px);max-height:40vh;resize:none;border:0;outline:0;overflow-y:auto;
+    background:transparent;color:var(--text);font:inherit;font-size:calc(14.5px * var(--tfs));line-height:1.62;padding:8px 6px;display:block;
   }
   .blk-tx::placeholder{color:var(--faint)}
   .blk-tx:disabled{cursor:not-allowed;opacity:.75}
@@ -1961,8 +2001,8 @@
     letter-spacing:.3px;text-transform:uppercase;
   }
   .blk-info{flex:1;min-width:0}
-  .blk-nm{font-size:12.8px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .blk-sz{font-size:11px;color:var(--faint);margin-top:1px;font-variant-numeric:tabular-nums}
+  .blk-nm{font-size:calc(12.8px * var(--tfs));font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .blk-sz{font-size:calc(11px * var(--tfs));color:var(--faint);margin-top:1px;font-variant-numeric:tabular-nums}
   .blk-pg{height:3px;border-radius:99px;background:var(--line-soft);overflow:hidden;margin-top:5px}
   .blk-pg i{display:block;height:100%;width:0;background:var(--accent);transition:width .18s}
   .blk-x{
@@ -2868,10 +2908,18 @@
         <span class="hint" id="hint">拖拽文件 / 文件夹到页面 · 可直接粘贴截图</span>
         <span class="len-chip" id="lenChip" hidden></span>
         <button class="btn primary" id="send" disabled>发送</button>
+        <button type="button" class="cmp-fold" id="cmpFold" title="收起输入区" aria-label="收起输入区" aria-expanded="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+        </button>
       </div>
+      <div class="cmp-resize" id="cmpResize" title="拖拽调整输入区高度" aria-hidden="true"><span></span></div>
       <div class="limit-box" id="limitBox" hidden></div>
       <div class="locked" id="locked" hidden></div>
     </section>
+    <button type="button" class="cmp-peek" id="cmpPeek" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      <span>输入区已收起 · 点击展开</span>
+    </button>
   </div>
 </div>
 
@@ -2900,7 +2948,7 @@
     <div class="tb-row tb-bot">
       <div class="search" id="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-        <input id="q" type="search" placeholder="搜内容 / 文件名 / 发送人 / 补充" autocomplete="off" aria-label="搜索内容">
+        <input id="q" type="search" placeholder="搜索内容" autocomplete="off" aria-label="搜索内容">
         <button class="q-clear" id="qClear" type="button" hidden aria-label="清除搜索">✕</button>
       </div>
       <div class="filter-btns">
@@ -11830,6 +11878,58 @@
     if (!document.hidden && state.cid) poll(true);
   });
   window.addEventListener('online', function () { poll(true); });
+
+  // 输入区收起 / 展开：只是隐藏，正在写的内容原样留在 DOM 里，展开后不丢
+  (function () {
+    var fold = $('cmpFold'), peek = $('cmpPeek'), bar = $('composerBar');
+    if (!fold || !peek || !bar) return;
+    function setFold(on) {
+      bar.classList.toggle('folded', on);
+      fold.setAttribute('aria-expanded', on ? 'false' : 'true');
+      fold.title = on ? '展开输入区' : '收起输入区';
+      peek.hidden = !on;
+      try { localStorage.setItem('xm.cmpFold', on ? '1' : '0'); } catch (e) {}
+    }
+    fold.addEventListener('click', function () { setFold(true); });
+    peek.addEventListener('click', function () { setFold(false); });
+    var saved = '';
+    try { saved = localStorage.getItem('xm.cmpFold'); } catch (e) {}
+    if (saved === '1') setFold(true);
+  })();
+
+  // 输入区高度：拖底部手柄改 --blk-h（文字块 min-height），记住上次高度。
+  // 上限跟 .blk-tx 的 max-height:40vh 保持一致，免得拖了却看不见变化。
+  (function () {
+    var grip = $('cmpResize'), composer = $('composer');
+    if (!grip || !composer) return;
+    var KEY = 'xm.blkH';
+    var saved = 0;
+    try { saved = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+    function maxH() { return Math.max(96, Math.round(window.innerHeight * 0.4)); }
+    if (saved >= 48) composer.style.setProperty('--blk-h', Math.min(saved, maxH()) + 'px');
+    var active = false, y0 = 0, h0 = 0;
+    grip.addEventListener('pointerdown', function (e) {
+      active = true; y0 = e.clientY;
+      h0 = parseFloat(getComputedStyle(composer).getPropertyValue('--blk-h')) || 48;
+      grip.classList.add('dragging');
+      try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    grip.addEventListener('pointermove', function (e) {
+      if (!active) return;
+      var h = Math.max(48, Math.min(maxH(), h0 + (e.clientY - y0)));
+      composer.style.setProperty('--blk-h', h + 'px');
+    });
+    function end() {
+      if (!active) return;
+      active = false;
+      grip.classList.remove('dragging');
+      var h = parseFloat(getComputedStyle(composer).getPropertyValue('--blk-h')) || 48;
+      try { localStorage.setItem(KEY, String(Math.round(h))); } catch (e) {}
+    }
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+  })();
 
   // 输入条吸顶 + 回到顶部按钮显隐
   var composerBar = $('composerBar');
