@@ -321,20 +321,22 @@
      留 80px+ 呼吸区，不把内容一路铺到屏幕边。 */
   html.feed-wide{--content-max:1280px}
 
-  /* 输入条：滚动时吸顶悬浮。可见的圆角容器仍是内层 .composer；
-     这一层只负责把卡片四周那圈透明缝隙填成与页面一模一样的底色。
-     必须和 body 用同一组 background + fixed 定位，才能逐像素对齐：
-     既盖住从缝隙里钻出来的滚动文字（「一行字被切掉一半」），
-     又不会像早先那样出现一条深浅不同的通栏色带。 */
+  /* 输入条：滚动时吸顶悬浮。整条 bar 保持透明，不做通栏遮挡。
+     底色只挂在和内容区同宽的 .composer-wrap 上，刚好盖住卡片四周那圈缝隙
+     （上 9 / 下 8 / 左右 14px）——滚动到背后的消息正是从这里钻出来的。
+     必须和 body 用同一组 background + fixed 定位才能逐像素对齐：既堵住缝隙，
+     又不出现通栏色带，内容区以外的地方照常显示、不受遮挡。 */
   .composer-bar{
     position:sticky; top:var(--shell-top-h); z-index:25;
-    padding:0;border:0;box-shadow:none;
+    padding:0;background:none;border:0;box-shadow:none;
+  }
+  .composer-wrap{
+    max-width:var(--content-max);margin:0 auto;padding:9px 14px 8px;
     background-color:var(--bg);
     background-image:var(--bg-image);
     background-attachment:fixed;
     background-repeat:no-repeat;
   }
-  .composer-wrap{max-width:var(--content-max);margin:0 auto;padding:9px 14px 8px}
   /* 阴影跟着卡片走，别画在透明的整条 bar 上（那会露出一条矩形影子） */
   .composer-bar.stuck .composer{box-shadow:var(--shadow),0 10px 24px -20px rgba(16,24,40,.55)}
   /* 收起后只留一条细胶囊，上下留白跟着收掉 */
