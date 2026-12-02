@@ -337,13 +337,6 @@
 
   /* 输入区收起 / 展开：收起后只留一条细胶囊，sticky 仍在，随时点开 */
   .composer-bar.folded .composer{display:none}
-  .cmp-fold{
-    width:30px;height:30px;flex:none;padding:0;border:0;border-radius:9px;
-    background:var(--card-2);color:var(--faint);cursor:pointer;
-    display:grid;place-items:center;transition:.15s;
-  }
-  .cmp-fold:hover{background:var(--line-soft);color:var(--text)}
-  .cmp-fold svg{width:14px;height:14px;display:block}
   .cmp-peek{
     display:flex;align-items:center;justify-content:center;gap:7px;
     width:100%;height:36px;border:1px solid var(--line);border-radius:12px;
@@ -353,15 +346,25 @@
   .cmp-peek:hover{border-color:var(--accent);color:var(--accent)}
   .cmp-peek[hidden]{display:none}
   .cmp-peek svg{width:14px;height:14px;display:block}
-  /* 底部拖拽手柄：改变 --blk-h，文字块跟着变高，附件块不受影响 */
+  /* 底部手柄：拖改 --blk-h，双击收起输入区。原来的 11px 太高，收成 8px（含 2px 命中余量）。 */
   .cmp-resize{
-    height:11px;margin-top:1px;cursor:ns-resize;touch-action:none;
+    position:relative;
+    height:8px;margin-top:1px;cursor:ns-resize;touch-action:none;
     display:flex;align-items:center;justify-content:center;
+    border-radius:99px;transition:background .18s,box-shadow .18s;
   }
+  /* 8px 只是布局高度；命中区上下各多 6px，拖拽/双击照样好点，不再占 11px */
+  .cmp-resize:before{content:"";position:absolute;left:0;right:0;top:-6px;bottom:-6px}
+  /* 视觉把手：默认一小条第 2px 线；hover 亮成品牌色、拉宽并浮出胶囊底，
+     比原来「灰条变蓝」多点层次，也不额外占高度。 */
   .cmp-resize span{
-    width:36px;height:3px;border-radius:2px;background:var(--line);transition:background .15s;
+    width:28px;height:3px;border-radius:99px;background:var(--line);
+    transition:width .18s,background .18s,box-shadow .18s;
   }
-  .cmp-resize:hover span,.cmp-resize.dragging span{background:var(--accent)}
+  .cmp-resize:hover,.cmp-resize.dragging{background:var(--accent-soft)}
+  .cmp-resize:hover span,.cmp-resize.dragging span{
+    width:40px;background:var(--accent);box-shadow:0 1px 5px -1px rgba(76,110,245,.55);
+  }
 
   /* ---------------- 输入区 ---------------- */
   .composer{
@@ -599,11 +602,15 @@
   .fchip.on::before{opacity:1;transform:scale(1.1)}
   .fchip:focus-visible{outline:2px solid rgba(var(--t,76,110,245),.85);outline-offset:1px}
   .keep-seg{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px}
+  /* 和旁边的 .fbtn 同为 29px，但原来用的是 var(--line) 浅边框 + 近白 --fill，
+     在页面底色上几乎没有轮廓，看着比有彩色描边+淡底的按钮矮一圈。
+     改成白底 + 可见中性描边 + 同一层投影，视觉高度与按钮齐平（盒高不变）。 */
   .search{
     display:flex;align-items:center;gap:6px;height:29px;padding:0 9px;
-    border-radius:999px;background:var(--fill);border:1px solid var(--line);box-shadow:var(--shadow-sm);
+    border-radius:999px;background:var(--card);border:1px solid rgba(100,116,139,.30);box-shadow:var(--shadow-sm);
     transition:border-color .16s ease,box-shadow .16s ease;
   }
+  :root[data-theme="glass"] .search{border-color:var(--line)}
   .search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .search svg{width:13px;height:13px;flex:none;color:var(--faint)}
   .search input{
@@ -2801,6 +2808,18 @@
   .ah-x:hover{color:var(--danger);background:var(--line-soft)}
   .ah-tip{margin-top:8px;font-size:10.5px;color:var(--faint);line-height:1.6}
   .ah-empty{padding:8px 0;font-size:12px;color:var(--faint)}
+
+  /* 字号联动：输入区按钮文字也跟 --tfs 一起变大。
+     原先只有正文/附件名跟随，切到「特大」时输入区按钮还是小字，看着不协调。
+     按钮盒高固定不变，只放大字号与里面的字母图标；SVG 图标维持原尺寸。 */
+  .composer .btn{font-size:calc(13.5px * var(--tfs))}
+  .composer .to-chip{font-size:calc(12.5px * var(--tfs))}
+  .composer .tg-chip{font-size:calc(11.5px * var(--tfs))}
+  .composer .tool{font-size:calc(12.2px * var(--tfs))}
+  .composer .tool i{font-size:calc(11.5px * var(--tfs))}
+  .composer .tool.mono i{font-size:calc(10.5px * var(--tfs))}
+  .composer .hint{font-size:calc(12px * var(--tfs))}
+  .composer .len-chip{font-size:calc(11px * var(--tfs))}
 </style>
 </head>
 <body>
@@ -2908,11 +2927,9 @@
         <span class="hint" id="hint">拖拽文件 / 文件夹到页面 · 可直接粘贴截图</span>
         <span class="len-chip" id="lenChip" hidden></span>
         <button class="btn primary" id="send" disabled>发送</button>
-        <button type="button" class="cmp-fold" id="cmpFold" title="收起输入区" aria-label="收起输入区" aria-expanded="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
-        </button>
       </div>
-      <div class="cmp-resize" id="cmpResize" title="拖拽调整输入区高度" aria-hidden="true"><span></span></div>
+      <div class="cmp-resize" id="cmpResize" role="button" tabindex="0"
+           title="拖拽调整高度 · 双击收起 / 展开输入区" aria-label="拖拽调整高度，双击收起或展开输入区" aria-expanded="true"><span></span></div>
       <div class="limit-box" id="limitBox" hidden></div>
       <div class="locked" id="locked" hidden></div>
     </section>
@@ -3503,8 +3520,9 @@
 
   /* ============================================================ 正文字号 */
   /**
-   * 只放大「内容」，不放大按钮和图标：--tfs 是倍率，正文/补充/引用/文件名的
-   * font-size 都写成 calc(Npx * var(--tfs))，行高是比例值，会跟着一起涨。
+   * --tfs 是倍率：正文/补充/引用/文件名的 font-size 写成 calc(Npx * var(--tfs))，
+   * 行高是比例值会跟着涨；输入区按钮文字也在样式表末尾统一接入。
+   * 图标 SVG 尺寸、按钮盒高不随倍率变化，避免布局被撑破。
    */
   var FSIZES = [
     { key: 's', label: '小', val: 0.92, demo: 13 },
@@ -11879,18 +11897,22 @@
   });
   window.addEventListener('online', function () { poll(true); });
 
-  // 输入区收起 / 展开：只是隐藏，正在写的内容原样留在 DOM 里，展开后不丢
+  // 输入区收起 / 展开：只是隐藏，正在写的内容原样留在 DOM 里，展开后不丢。
+  // 收起入口并进底部手柄（双击），不再单独占一个按钮；展开仍靠细胶囊 peek。
   (function () {
-    var fold = $('cmpFold'), peek = $('cmpPeek'), bar = $('composerBar');
-    if (!fold || !peek || !bar) return;
+    var grip = $('cmpResize'), peek = $('cmpPeek'), bar = $('composerBar');
+    if (!grip || !peek || !bar) return;
     function setFold(on) {
       bar.classList.toggle('folded', on);
-      fold.setAttribute('aria-expanded', on ? 'false' : 'true');
-      fold.title = on ? '展开输入区' : '收起输入区';
+      grip.setAttribute('aria-expanded', on ? 'false' : 'true');
       peek.hidden = !on;
       try { localStorage.setItem('xm.cmpFold', on ? '1' : '0'); } catch (e) {}
     }
-    fold.addEventListener('click', function () { setFold(true); });
+    // 双击手柄收起；键盘 Enter/Space 等效，替掉原来那个可聚焦的按钮
+    grip.addEventListener('dblclick', function (e) { e.preventDefault(); setFold(true); });
+    grip.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); setFold(true); }
+    });
     peek.addEventListener('click', function () { setFold(false); });
     var saved = '';
     try { saved = localStorage.getItem('xm.cmpFold'); } catch (e) {}
