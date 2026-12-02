@@ -27,7 +27,7 @@
   #boot .boot-mark{width:72px;height:72px;border-radius:20px;
         background:linear-gradient(135deg,#4c6ef5 0%,#5b8def 45%,#e8562f 130%);
         display:flex;align-items:center;justify-content:center;
-        box-shadow:0 10px 30px -10px rgba(76,110,245,.55)}
+        box-shadow:0 10px 30px -10px rgba(var(--accent-rgb),.55)}
   #boot .boot-mark img{width:100%;height:100%;border-radius:20px;object-fit:cover;display:block}
   #boot .boot-name{font-size:17px;font-weight:700;letter-spacing:.5px;color:#14171c}
   #boot .boot-spin{width:26px;height:26px;border-radius:50%;border:3px solid #d7dded;
@@ -48,7 +48,7 @@
     --card:#ffffff; --card-2:#f7f9fc;
     --text:#14171c; --sub:#6b7484; --faint:#9aa3b2;
     --line:#e6e9ef; --line-soft:#eef1f6;
-    --accent:#4c6ef5; --accent-soft:#eaefff; --brand:#e8562f;
+    --accent:#4c6ef5; --accent-rgb:76,110,245; --accent-soft:#eaefff; --brand:#e8562f;
     --ok:#12b886; --danger:#e5484d;
     --header:rgba(255,255,255,.84);
     --shadow:0 1px 2px rgba(16,24,40,.04), 0 10px 28px -14px rgba(16,24,40,.22);
@@ -78,7 +78,7 @@
     /* 字色整体提亮一档：纯黑底上 #e7ecf3 的正文偏闷，层次也拉不开 */
     --text:#f2f5fa; --sub:#a3aec1; --faint:#74839a;
     --line:#242c37; --line-soft:#1d242e;
-    --accent:#6b8afd; --accent-soft:#1d2740;
+    --accent:#6b8afd; --accent-rgb:107,138,253; --accent-soft:#1d2740;
     --header:rgba(13,16,21,.80);
     --shadow:0 1px 2px rgba(0,0,0,.35), 0 10px 28px -14px rgba(0,0,0,.7);
     --shadow-sm:0 1px 2px rgba(0,0,0,.3);
@@ -107,7 +107,7 @@
     --fill:rgba(255,255,255,.86);
     --text:#141a26; --sub:#3d4859; --faint:#5a6679;
     --line:rgba(255,255,255,.92); --line-soft:rgba(255,255,255,.72);
-    --accent:#3557e8; --accent-soft:rgba(53,87,232,.15);
+    --accent:#3557e8; --accent-rgb:53,87,232; --accent-soft:rgba(var(--accent-rgb),.15);
     --header:rgba(255,255,255,.66);
     --shadow:0 10px 40px -14px rgba(28,42,74,.36);
     --shadow-sm:0 4px 16px -8px rgba(28,42,74,.26);
@@ -359,18 +359,18 @@
      底色只贴着把手，不铺满整条（整行是 flex 容器，直接上底色会拖得很长）。 */
   .cmp-resize:after{
     content:"";position:absolute;left:50%;top:50%;z-index:0;
-    width:56px;height:18px;border-radius:99px;background:var(--accent-soft);
+    width:56px;height:14px;border-radius:99px;background:var(--accent-soft);
     transform:translate(-50%,-50%) scale(.5);opacity:0;pointer-events:none;
     transition:transform .18s,opacity .18s;
   }
   .cmp-resize:hover:after,.cmp-resize.dragging:after{transform:translate(-50%,-50%) scale(1);opacity:1}
   .cmp-resize span{
     position:relative;z-index:1;
-    width:28px;height:4px;border-radius:99px;background:var(--line);
+    width:28px;height:3px;border-radius:99px;background:var(--line);
     transition:width .18s,background .18s,box-shadow .18s;
   }
   .cmp-resize:hover span,.cmp-resize.dragging span{
-    width:40px;background:var(--accent);box-shadow:0 1px 5px -1px rgba(76,110,245,.55);
+    width:40px;background:var(--accent);box-shadow:0 1px 5px -1px rgba(var(--accent-rgb),.55);
   }
 
   /* ---------------- 输入区 ---------------- */
@@ -386,7 +386,7 @@
     transition:.15s;white-space:nowrap;font-family:inherit;
   }
   .btn svg{width:14px;height:14px;flex:none}
-  .btn.primary{background:var(--accent);color:#fff;box-shadow:0 4px 12px -4px rgba(76,110,245,.6)}
+  .btn.primary{background:var(--accent);color:#fff;box-shadow:0 4px 12px -4px rgba(var(--accent-rgb),.6)}
   .btn.primary:hover{filter:brightness(1.06)}
   .btn.primary:disabled{opacity:.4;cursor:default;filter:none;box-shadow:none}
   .btn.ghost{background:var(--card-2);color:var(--sub);border:1px solid var(--line)}
@@ -521,7 +521,7 @@
     display:flex;align-items:center;gap:8px;width:100%;height:34px;flex:none;
     background:var(--card-2);border:1px solid transparent;border-radius:9px;padding:0 8px;
   }
-  .peer.me{background:var(--accent-soft);border-color:rgba(76,110,245,.28)}
+  .peer.me{background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.28)}
   .pava{
     width:22px;height:22px;border-radius:7px;flex:none;display:grid;place-items:center;
     color:#fff;font-size:11px;font-weight:700;
@@ -632,7 +632,7 @@
   .q-clear{width:20px;height:20px;flex:none;border:0;background:none;color:var(--faint);cursor:pointer;font-size:11px;padding:0;line-height:1;display:grid;place-items:center}
   .q-clear:hover{color:var(--text)}
   .q-clear[hidden]{display:none}
-  mark.qh{background:rgba(76,110,245,.24);color:inherit;border-radius:3px;padding:0 1px}
+  mark.qh{background:rgba(var(--accent-rgb),.24);color:inherit;border-radius:3px;padding:0 1px}
 
   /* 加载更早的内容 */
   .more-row{display:flex;justify-content:center;padding:8px 0 2px}
@@ -679,7 +679,7 @@
     .filters{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
     .filters::-webkit-scrollbar{display:none}
     /* 这一行要给筛选 tag 留滚动空间，布局按钮只留图标 */
-    .fbtn.layout-btn{padding:0;width:25px;justify-content:center;gap:0}
+    .fbtn.layout-btn{padding:0;width:29px;justify-content:center;gap:0}
     .fbtn.layout-btn .fbtn-txt{display:none}
     /* 搜索框不拉满整行：窄屏时占满剩余空间，稍宽时封顶，避免长长一条 */
     .search{flex:1 1 140px;min-width:0;max-width:220px}
@@ -696,7 +696,7 @@
   @media (max-width:560px){
     /* 未选中的按钮收成纯图标，选中时保留文字，一眼能看出已筛选 */
     .fbtn:not(.on){padding:0;width:29px;justify-content:center;gap:0}
-    .fbtn.layout-btn{width:25px}
+    .fbtn.layout-btn{width:29px}
     .fbtn:not(.on) .fbtn-txt{display:none}
     .fbtn.on .fbtn-txt{max-width:76px}
   }
@@ -847,7 +847,7 @@
     cursor:pointer;letter-spacing:.2px;
   }
   .more:hover{text-decoration:underline}
-  .text-body a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(76,110,245,.35)}
+  .text-body a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(var(--accent-rgb),.35)}
   .text-body a:hover{border-bottom-color:var(--accent)}
 
   /* 链接悬停卡：显示真实域名 + 完整 URL，防短链/伪装链接钓鱼 */
@@ -882,7 +882,7 @@
   .md blockquote{margin:.55em 0;padding:.1em 0 .1em .82em;border-left:3px solid var(--line);color:var(--sub)}
   .md blockquote p:last-child{margin-bottom:0}
   .md hr{border:0;border-top:1px solid var(--line);margin:1.05em 0}
-  .md a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(76,110,245,.35)}
+  .md a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(var(--accent-rgb),.35)}
   .md a:hover{border-bottom-color:var(--accent)}
   .md code{
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;
@@ -1287,6 +1287,20 @@
   .sw-glass{background:linear-gradient(150deg,#a9c8ff,#f7c2f0 55%,#b9f4dc)}
   .sw-glass:after{background:rgba(255,255,255,.62)}
 
+  /* 主色调：一排圆形色点，选中套一圈 accent 描边 */
+  .accent-row{display:flex;gap:12px;margin-top:13px;flex-wrap:wrap}
+  .accent-opt{
+    width:34px;height:34px;padding:0;border-radius:50%;flex:none;
+    border:2px solid var(--line);background:var(--dot);cursor:pointer;
+    display:grid;place-items:center;transition:box-shadow .15s,border-color .15s,transform .15s;
+  }
+  .accent-opt:hover{transform:scale(1.08)}
+  .accent-opt.on{box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent)}
+  .accent-opt.on:after{
+    content:'';width:8px;height:8px;border-radius:50%;background:#fff;
+    box-shadow:0 0 0 1px rgba(0,0,0,.12);
+  }
+
   /* 字号选择：四档并排，按钮里用一个「A」直观示意大小 */
   .fs-row{display:flex;gap:8px;margin-top:13px}
   .fs-opt{
@@ -1457,7 +1471,7 @@
     background:var(--card-2);color:var(--sub);border:1px solid var(--line);
   }
   .role-chip.owner{color:var(--brand);background:rgba(232,86,47,.12);border-color:rgba(232,86,47,.3)}
-  .role-chip.admin{color:var(--accent);background:var(--accent-soft);border-color:rgba(76,110,245,.28)}
+  .role-chip.admin{color:var(--accent);background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.28)}
   .role-chip.guest{color:var(--faint)}
 
   /* 顶栏账户菜单：和在线设备浮层同一套外壳 */
@@ -1887,9 +1901,9 @@
   .note-send{
     flex:none;height:26px;padding:0 13px;border:0;border-radius:8px;
     background:var(--accent);color:#fff;font-size:12px;font-weight:600;cursor:pointer;
-    transition:opacity .12s, box-shadow .12s;box-shadow:0 3px 10px rgba(76,110,245,.26);
+    transition:opacity .12s, box-shadow .12s;box-shadow:0 3px 10px rgba(var(--accent-rgb),.26);
   }
-  .note-send:hover:not(:disabled){box-shadow:0 6px 16px rgba(76,110,245,.32)}
+  .note-send:hover:not(:disabled){box-shadow:0 6px 16px rgba(var(--accent-rgb),.32)}
   .note-send:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
   @media (max-width:480px){
     /* 窄屏优先给按钮留出触摸面积，辅助提示让位 */
@@ -2059,9 +2073,9 @@
   /* 存为 .md：工具条右侧的显式动作，跟「预览」并排 */
   .tool.mdbtn{
     flex:none;color:var(--accent);background:var(--accent-soft);
-    border-color:rgba(76,110,245,.26);font-weight:650;
+    border-color:rgba(var(--accent-rgb),.26);font-weight:650;
   }
-  .tool.mdbtn:hover{color:var(--accent);background:var(--accent-soft);border-color:rgba(76,110,245,.5)}
+  .tool.mdbtn:hover{color:var(--accent);background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.5)}
   .tool.mdbtn:disabled{opacity:.4}
   .tool svg{width:12.5px;height:12.5px;flex:none}
   .tool{
@@ -2070,7 +2084,7 @@
     white-space:nowrap;transition:.14s;
   }
   .tool:hover{background:var(--card-2);color:var(--text)}
-  .tool.on{background:var(--accent-soft);color:var(--accent);border-color:rgba(76,110,245,.3)}
+  .tool.on{background:var(--accent-soft);color:var(--accent);border-color:rgba(var(--accent-rgb),.3)}
   .tool.ur svg{width:15px;height:15px;display:block}
   .tool i{font-style:normal;font-weight:800;font-size:11.5px;letter-spacing:.2px}
   .tool.mono i{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px}
@@ -2096,7 +2110,7 @@
     color:var(--text);font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;
     display:inline-flex;align-items:center;justify-content:center;gap:5px;
   }
-  .fmt-grid button:active{background:var(--accent-soft);border-color:rgba(76,110,245,.4);color:var(--accent)}
+  .fmt-grid button:active{background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.4);color:var(--accent)}
   .fmt-grid button i{font-style:normal;font-weight:800;font-size:12px}
   .fmt-grid button.mono i{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px}
 
@@ -2384,7 +2398,7 @@
   }
   .note-box svg{width:14px;height:14px;flex:none;margin-top:2px}
   .note-box > span{min-width:0;flex:1}
-  .note-box.accent{color:var(--accent);border-color:rgba(76,110,245,.34);background:var(--accent-soft)}
+  .note-box.accent{color:var(--accent);border-color:rgba(var(--accent-rgb),.34);background:var(--accent-soft)}
   .note-box.warn{color:#a85c0c;border-color:rgba(214,120,20,.34);background:rgba(240,140,30,.10)}
   :root[data-theme="dark"] .note-box.warn{color:#f0aa63;background:rgba(240,140,30,.13)}
   .note-box .mini{margin-top:8px}
@@ -2440,7 +2454,7 @@
     font:inherit;font-size:13px;font-weight:550;text-align:left;cursor:pointer;transition:.14s;
   }
   .set-tab:hover{color:var(--text);background:var(--card-2)}
-  .set-tab.on{background:var(--accent-soft);color:var(--accent);border-color:rgba(76,110,245,.26)}
+  .set-tab.on{background:var(--accent-soft);color:var(--accent);border-color:rgba(var(--accent-rgb),.26)}
   .set-tab svg{width:15px;height:15px;flex:none}
   .set-tab .pg{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--faint)}
   .set-pane{flex:1;min-width:0;display:none}
@@ -2486,7 +2500,7 @@
     }
     /* 未选中的 tab 别再各自垫一层白底，让磨砂底透出来；选中的保留淡蓝 */
     :root[data-theme="glass"] .set-tab{background:transparent;border-color:transparent}
-    :root[data-theme="glass"] .set-tab.on{background:var(--accent-soft);border-color:rgba(53,87,232,.30)}
+    :root[data-theme="glass"] .set-tab.on{background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.30)}
   }
 
   /* ---- 单台设备的发送权限：一行小开关 ---- */
@@ -3507,10 +3521,66 @@
     { key: 'glass', label: '毛玻璃', cls: 'sw-glass', meta: '#e9eefa' }
   ];
 
+  /* 主色调：只在本机生效（和主题/字号一样），内置几款并逐主题配好对比色。
+     默认蓝完全不写内联变量，外观与原来逐字节一致；其余靠覆盖 --accent 系列变量，
+     阴影/边框里的 rgba(--accent-rgb) 会跟着一起换色。 */
+  var ACCENTS = [
+    { key:'blue', label:'经典蓝', sw:'#4c6ef5',
+      light:{a:'#4c6ef5',rgb:'76,110,245',soft:'#eaefff'},
+      dark:{a:'#6b8afd',rgb:'107,138,253',soft:'#1d2740'},
+      glass:{a:'#3557e8',rgb:'53,87,232',soft:'rgba(53,87,232,.15)'} },
+    { key:'violet', label:'紫罗兰', sw:'#7950f2',
+      light:{a:'#7950f2',rgb:'121,80,242',soft:'#f1ecff'},
+      dark:{a:'#9b7cf7',rgb:'155,124,247',soft:'#2a2040'},
+      glass:{a:'#7048e8',rgb:'112,72,232',soft:'rgba(121,80,242,.15)'} },
+    { key:'rose', label:'玫红', sw:'#e64980',
+      light:{a:'#e64980',rgb:'230,73,128',soft:'#ffeaf1'},
+      dark:{a:'#f07fa5',rgb:'240,127,165',soft:'#3d1f2d'},
+      glass:{a:'#d6336c',rgb:'214,51,108',soft:'rgba(230,73,128,.15)'} },
+    { key:'orange', label:'暖橙', sw:'#e8590c',
+      light:{a:'#e8590c',rgb:'232,89,12',soft:'#fff0e6'},
+      dark:{a:'#ff922b',rgb:'255,146,43',soft:'#3a2818'},
+      glass:{a:'#d9480f',rgb:'217,72,15',soft:'rgba(232,89,12,.15)'} },
+    { key:'teal', label:'青碧', sw:'#0ca678',
+      light:{a:'#0ca678',rgb:'12,166,120',soft:'#e4f8f1'},
+      dark:{a:'#38d9a9',rgb:'56,217,169',soft:'#15332b'},
+      glass:{a:'#099268',rgb:'9,146,104',soft:'rgba(12,166,120,.15)'} },
+    { key:'slate', label:'石墨', sw:'#495057',
+      light:{a:'#495057',rgb:'73,80,87',soft:'#edf0f2'},
+      dark:{a:'#adb5bd',rgb:'173,181,189',soft:'#262b31'},
+      glass:{a:'#3b4046',rgb:'59,64,70',soft:'rgba(73,80,87,.15)'} }
+  ];
+
   function currentTheme() {
     var t = document.documentElement.getAttribute('data-theme');
     for (var i = 0; i < THEMES.length; i++) if (THEMES[i].key === t) return t;
     return 'light';
+  }
+  function currentAccent() {
+    var k = 'blue';
+    try { k = localStorage.getItem('xm.accent') || 'blue'; } catch (e) {}
+    for (var i = 0; i < ACCENTS.length; i++) if (ACCENTS[i].key === k) return k;
+    return 'blue';
+  }
+  /** 主色调：跟随当前主题取对应对比色。默认蓝移除内联变量，完全回到 CSS 原值。 */
+  function applyAccent(key, persist) {
+    var pick = ACCENTS[0];
+    for (var i = 0; i < ACCENTS.length; i++) if (ACCENTS[i].key === key) pick = ACCENTS[i];
+    var root = document.documentElement;
+    if (pick.key === 'blue') {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--accent-rgb');
+      root.style.removeProperty('--accent-soft');
+    } else {
+      var theme = currentTheme();
+      var c = pick[theme] || pick.light;
+      root.style.setProperty('--accent', c.a);
+      root.style.setProperty('--accent-rgb', c.rgb);
+      root.style.setProperty('--accent-soft', c.soft);
+    }
+    if (persist !== false) {
+      try { localStorage.setItem('xm.accent', pick.key); } catch (e) {}
+    }
   }
   function applyTheme(key, persist) {
     var meta = THEMES[0];
@@ -3520,6 +3590,7 @@
     if (m) m.setAttribute('content', meta.meta);
     if (persist !== false) localStorage.setItem('xm.theme', meta.key);
     $('themeBtn').innerHTML = ICONTRAST;
+    applyAccent(currentAccent(), false);   // 主题色板变了，主色调要跟着取新的对比色
     // 自绘红绿灯是普通 DOM，颜色天然跟随主题变量，不用额外同步
   }
   (function initTheme() {
@@ -10697,6 +10768,31 @@
     return grid;
   }
 
+  /** 主色调色板：内置几款，选中即时生效并只记在本机。 */
+  function buildAccentRow() {
+    var row = document.createElement('div');
+    row.className = 'accent-row';
+    var opts = [];
+    ACCENTS.forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'accent-opt' + (currentAccent() === a.key ? ' on' : '');
+      b.style.setProperty('--dot', a.sw);
+      b.title = a.label;
+      b.setAttribute('aria-label', '主色调：' + a.label);
+      b.onclick = function () {
+        applyAccent(a.key);
+        opts.forEach(function (o) { o.classList.remove('on'); });
+        b.classList.add('on');
+        var demo = document.querySelector('.fs-demo');   // 让示例文字的链接/强调也跟着换色
+        if (demo) demo.style.color = '';
+      };
+      row.appendChild(b);
+      opts.push(b);
+    });
+    return row;
+  }
+
   function buildFSizeRow() {
     var row = document.createElement('div');
     row.className = 'fs-row';
@@ -10727,6 +10823,13 @@
     head.innerHTML = '<span>主题</span>';
     wrap.appendChild(head);
     wrap.appendChild(buildThemeGrid());
+
+    var headA = document.createElement('div');
+    headA.className = 'dev-head';
+    headA.style.marginTop = '18px';
+    headA.innerHTML = '<span>主色调</span>';
+    wrap.appendChild(headA);
+    wrap.appendChild(buildAccentRow());
 
     var head2 = document.createElement('div');
     head2.className = 'dev-head';
@@ -10768,7 +10871,7 @@
 
     var tip = document.createElement('div');
     tip.className = 'dev-hint';
-    tip.textContent = '外观和字号只记在这台设备上，不影响其他设备。';
+    tip.textContent = '主题、主色调和字号都只记在这台设备上，不影响其他设备。';
     wrap.appendChild(tip);
     return wrap;
   }
