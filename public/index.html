@@ -2739,6 +2739,15 @@
     -webkit-backdrop-filter:none;backdrop-filter:none;
     background:var(--header);
   }
+  /* Windows 自绘标题栏（34px，z-index 9999）压在弹窗之上：遮罩要从它下面开始。
+     否则弹窗按整窗居中，顶部 20px 留白会被标题栏吃掉，看着像贴顶、不居中。
+     最大高度同步扣掉这 34px，底部的对称留白才不会被挤掉。 */
+  html.desktop-win .dlg-mask{top:34px}
+  html.desktop-win .dlg{max-height:calc(100vh - 34px - 40px);max-height:calc(100dvh - 34px - 40px)}
+  html.desktop-win .dlg.settings{
+    max-height:min(640px,calc(100vh - 34px - 48px));
+    max-height:min(640px,calc(100dvh - 34px - 48px));
+  }
   /* macOS 的红绿灯压在左上角，窄窗口时别让 logo 被盖住 */
   html.desktop-mac .top-in{padding-left:82px}
   /* Windows 无边框：红绿灯 + ⋯ 独占最上面一条标题栏行，header 从它下面开始 */
@@ -2847,7 +2856,16 @@
   html.desktop-win[data-rail="on"] .rail{padding-top:46px}
   /* 顶栏已挪到竖栏右侧，mac 不必再为红绿灯留出 82px */
   html.desktop-mac[data-rail="on"] .top-in{padding-left:14px}
-  .rail .mark{width:40px;height:40px;border-radius:12px;margin-bottom:5px}
+  /* logo 沉到竖栏最底，版本号跟在它下面。order 改视觉顺序、margin-top:auto 把它推到底；
+     DOM 顺序保持 syncRail 的搬移次序，切回默认布局能原位复原。 */
+  .rail .mark{width:40px;height:40px;border-radius:12px;margin:0 0 5px;order:20}
+  html[data-rail="on"] .rail .mark{margin-top:auto}
+  .rail-ver{
+    display:none;order:21;margin-top:-3px;color:var(--faint);font-size:10px;
+    font-weight:600;letter-spacing:.2px;line-height:1.2;white-space:nowrap;
+    -webkit-user-select:none;user-select:none;
+  }
+  html[data-rail="on"] .rail-ver{display:block}
   .rail .ibtn{width:40px;height:40px;border-radius:12px}
   .rail .ibtn svg{width:19px;height:19px}
   .rail .chip#who{width:40px;max-width:40px;height:40px;padding:0;justify-content:center;border-radius:12px}
@@ -3019,8 +3037,9 @@
   })();
 </script>
 
-<!-- 侧边栏布局的竖排菜单：顶栏入口会被整块搬进来（见 syncRail），不是复制，事件与弹层锚点不变 -->
-<aside class="rail" id="rail" aria-label="侧边导航"></aside>
+<!-- 侧边栏布局的竖排菜单：顶栏入口会被整块搬进来（见 syncRail），不是复制，事件与弹层锚点不变。
+     末尾的 rail-ver 是常驻节点，只放版本号小字；它不参与搬移，显示顺序由 CSS order 控制。 -->
+<aside class="rail" id="rail" aria-label="侧边导航"><div class="rail-ver" id="railVer" title="当前版本"></div></aside>
 
 <header class="top">
   <div class="top-in">
@@ -3854,6 +3873,15 @@
     syncRail(pick.key);
     syncComposerSpace();
   }
+  /* 侧栏底部版本号：meta[name=xm-ver] 由服务端注入真实版本（pkg.version），
+     这里只负责显示，不额外发 /api/version 请求。 */
+  (function () {
+    var el = document.getElementById('railVer');
+    var meta = document.querySelector('meta[name="xm-ver"]');
+    if (!el || !meta) return;
+    var v = (meta.getAttribute('content') || '').trim();
+    el.textContent = (v && v !== '__APP_VERSION__') ? 'v' + v : '';
+  })();
   applyShell(currentShell(), false);
   window.addEventListener('resize', function () { syncRail(currentShell()); });
   /* 某些内嵌 WebView 的 resize 派发不稳定，再挂一层跨断点监听兜底 */
