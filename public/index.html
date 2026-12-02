@@ -70,6 +70,13 @@
     --sb-thumb-hover:rgba(16,24,40,.42);
     /* --tfs：正文字号倍率，外观设置里可调（0.92 / 1 / 1.12 / 1.26） */
     --tfs:1;
+    /* 页面骨架：内容最大宽度、顶栏高度、左侧栏预留宽度。
+       外观布局和宽屏列视图只改这三个变量，宽屏四列时 --content-max 会放宽；
+       --shell-rail-w 留给后续的左侧竖排菜单布局，当前为 0。 */
+    --content-max:760px;
+    --shell-top-h:59px;
+    --shell-rail-w:0px;
+    --composer-h:180px;   /* 输入置底布局时由 ResizeObserver 实测回填 */
   }
   :root[data-theme="dark"]{
     --bg:#0d1015;
@@ -197,6 +204,7 @@
   :root[data-theme="glass"] .tg-field input,
   :root[data-theme="glass"] .tg-state,
   :root[data-theme="glass"] .theme-opt,
+  :root[data-theme="glass"] .shell-opt,
   :root[data-theme="glass"] .fs-opt,
   :root[data-theme="glass"] .fs-demo,
   :root[data-theme="glass"] .qr-ip,
@@ -239,7 +247,7 @@
     -webkit-backdrop-filter:saturate(180%) blur(16px); backdrop-filter:saturate(180%) blur(16px);
     border-bottom:1px solid var(--line);
   }
-  .top-in{max-width:760px;margin:0 auto;padding:10px 14px;display:flex;align-items:center;gap:11px}
+  .top-in{max-width:var(--content-max);margin:0 auto;padding:10px 14px;display:flex;align-items:center;gap:11px}
   .mark{
     width:38px;height:38px;border-radius:12px;flex:none;overflow:hidden;
     background:#fff;border:1px solid var(--line);cursor:pointer;
@@ -309,11 +317,14 @@
   }
 
   /* ---------------- 布局 ---------------- */
-  .wrap{max-width:760px;width:100%;margin:0 auto;padding:16px 14px 40px;flex:1 0 auto}
+  .wrap{max-width:var(--content-max);width:100%;margin:0 auto;padding:16px 14px 40px;flex:1 0 auto}
+  /* 四列视图：顶栏、正文、输入区、页脚一起放宽，左右仍然对齐。
+     留 80px+ 呼吸区，不把内容一路铺到屏幕边。 */
+  html.feed-wide{--content-max:1280px}
 
   /* 输入条：滚动时吸顶悬浮 */
   .composer-bar{
-    position:sticky; top:59px; z-index:25;
+    position:sticky; top:var(--shell-top-h); z-index:25;
     padding:9px 0 8px;
     /* 这里必须完全不透：以前用半透明 + blur，滚动时消息会从输入卡下方的
        8px 缝里透出来，视觉上是「一行字被切掉一半」，看着像坏了。
@@ -333,7 +344,7 @@
   }
   .composer-bar.stuck{border-bottom-color:var(--line);box-shadow:0 10px 24px -20px rgba(16,24,40,.55)}
   .composer-bar.stuck:after{opacity:1}
-  .composer-wrap{max-width:760px;margin:0 auto;padding:0 14px}
+  .composer-wrap{max-width:var(--content-max);margin:0 auto;padding:0 14px}
 
   /* 输入区收起 / 展开：收起后只留一条细胶囊，sticky 仍在，随时点开 */
   .composer-bar.folded .composer{display:none}
@@ -1148,7 +1159,7 @@
   .empty p{margin:0;font-size:13.5px;line-height:1.7}
 
   .foot{
-    max-width:760px;width:100%;margin:0 auto;padding:20px 16px calc(22px + env(safe-area-inset-bottom,0px));
+    max-width:var(--content-max);width:100%;margin:0 auto;padding:20px 16px calc(22px + env(safe-area-inset-bottom,0px));
     display:flex;align-items:center;justify-content:center;gap:6px;
     font-size:11.5px;color:var(--faint);letter-spacing:.2px;
   }
@@ -1313,6 +1324,18 @@
   .fs-opt:hover{color:var(--text);border-color:var(--faint)}
   .fs-opt.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .fs-opt.on b{color:var(--accent)}
+  /* 页面布局：两档并排，小图直接示意三大块的位置关系 */
+  .shell-row{display:flex;gap:9px;margin-top:13px}
+  .shell-opt{
+    flex:1 1 0;min-width:0;padding:10px 8px 9px;border-radius:12px;
+    border:1px solid var(--line);background:var(--card-2);color:var(--sub);
+    font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:.15s;
+    display:flex;flex-direction:column;align-items:center;gap:6px;white-space:nowrap;
+  }
+  .shell-opt svg{width:46px;height:31px;color:var(--faint)}
+  .shell-opt:hover{color:var(--text);border-color:var(--faint)}
+  .shell-opt.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .shell-opt.on svg{color:var(--accent)}
   .fs-demo{
     margin-top:10px;padding:11px 13px;border-radius:11px;background:var(--card-2);
     border:1px solid var(--line);color:var(--text);
@@ -2283,6 +2306,13 @@
   .feed.lay-masonry.cols-3 .card.sz-s .text-body,
   .feed.lay-masonry.cols-3 .card.sz-s .text-body.clamp{font-size:13px;line-height:1.5;max-height:4.5em}
   .feed.lay-masonry.cols-3 .fico{width:28px;height:28px;border-radius:8px}
+  /* 四列宽屏：列宽约 300px，比三列宽松，基础 masonry 规则直接用；
+     这里只调间距和长文截断，别把卡片压成三列那样紧。 */
+  .feed.lay-masonry.cols-4{column-gap:10px}
+  .feed.lay-masonry.cols-4 .mcol > .card{margin-bottom:10px}
+  .feed.lay-masonry.cols-4 .meta{font-size:11.5px}
+  .feed.lay-masonry.cols-4 .card.sz-l .text-body,
+  .feed.lay-masonry.cols-4 .card.sz-l .text-body.clamp{max-height:6em}
 
   /* 窄列（手机双列 / 小窗双列）：每列只有 160px 上下，沿用三列的收缩语言。
      徽标单独压一档——置顶、命中数、已读都要留着，但别把头部撑成三行。 */
@@ -2704,7 +2734,7 @@
      列表工具栏 12px（「共 N 条内容」字顶被切）。给 body 让出位置，流内流外才对齐 */
   html.desktop-win body{padding-top:34px}
   /* 吸顶输入条也一样：34px 标题栏 + 59px header，不然滚动吸顶时上半截钻进 header 底下 */
-  html.desktop-win .composer-bar{top:93px}
+  html.desktop-win .composer-bar{top:calc(var(--shell-top-h) + 34px)}
 
   /* 自绘标题栏行：跟 header 同底色/同毛玻璃，视觉上连成一体；
      z-index 盖过所有弹层 —— 弹窗全开着也点得到（mac 红绿灯同款行为） */
@@ -2756,6 +2786,25 @@
   html.desktop-win .lb-close{top:calc(50px + env(safe-area-inset-top))}
   html.desktop-win .fpv{padding:54px 20px 20px}
   html.desktop-win .fpv-box{max-height:calc(100vh - 74px)}
+
+  /* ---------------- 页面布局：输入区固定在底部 ----------------
+     保留 window 滚动（回到顶部 / 自绘滚动条 / 无限分页都绑在上面），只把输入条 fixed 住，
+     给 .wrap 补一段等高的下内边距，最后一张卡才不会被盖住。
+     --composer-h 由 ResizeObserver 实测写入：字号、附件、拖拽手柄、收起都会改变高度。 */
+  html[data-shell="bottom"] .composer-bar{
+    position:fixed;left:0;right:0;bottom:0;top:auto;z-index:45;
+    border-top:1px solid var(--line);border-bottom:0;
+    box-shadow:0 -12px 30px -22px rgba(16,24,40,.55);
+  }
+  html[data-shell="bottom"] .composer-bar:after{display:none}
+  html[data-shell="bottom"] .composer-bar.stuck{border-bottom-color:transparent;box-shadow:0 -12px 30px -22px rgba(16,24,40,.55)}
+  /* 输入区挪到窗口底部后，拖拽手柄要跟着翻到卡片上沿——仍在下面就会贴着屏幕边，够不着 */
+  html[data-shell="bottom"] .composer{display:flex;flex-direction:column}
+  html[data-shell="bottom"] .cmp-resize{order:-1;margin:0 0 5px}
+  html[data-shell="bottom"] .wrap{padding-bottom:calc(var(--composer-h,180px) + 24px)}
+  html[data-shell="bottom"] .foot{display:none}
+  html[data-shell="bottom"] .to-top{bottom:calc(var(--composer-h,180px) + 16px + env(safe-area-inset-bottom,0px))}
+  html[data-shell="bottom"] #xmSb{height:calc(100vh - var(--composer-h,180px))}
 
   /* 设备互联面板 */
   .dc{display:flex;flex-direction:column;gap:18px;padding-bottom:2px}
@@ -3658,6 +3707,46 @@
   }
   applyFSize(currentFSize(), false);
 
+  /* ============================================================ 页面布局
+     默认：输入区在内容上方，随页面吸顶；bottom：输入区固定在窗口底部，内容区单独滚动感。
+     只切 <html> 的 data-shell，宽屏四列的 feed-wide 与它互不干扰。 */
+  var SHELLS = [
+    { key: 'default', label: '默认', desc: '输入区在内容上方',
+      icon: '<rect x="3" y="3" width="18" height="5" rx="2"/><rect x="3" y="10" width="18" height="11" rx="2"/>' },
+    { key: 'bottom', label: '输入置底', desc: '输入区固定在窗口底部',
+      icon: '<rect x="3" y="3" width="18" height="4" rx="2"/><rect x="3" y="9" width="18" height="8" rx="2"/><rect x="3" y="19" width="18" height="4" rx="2"/>' }
+  ];
+  function currentShell() {
+    var k = null;
+    try { k = localStorage.getItem('xm.shell'); } catch (e) {}
+    for (var i = 0; i < SHELLS.length; i++) if (SHELLS[i].key === k) return k;
+    return 'default';
+  }
+  /** 固定布局下给内容补的空间，必须跟着输入条真实高度走（字号/附件/拖拽/收起都会变）。 */
+  function syncComposerSpace() {
+    var bar = document.getElementById('composerBar');
+    if (!bar) return;
+    var h = Math.round(bar.getBoundingClientRect().height);
+    if (h > 0) document.documentElement.style.setProperty('--composer-h', h + 'px');
+  }
+  function applyShell(key, persist) {
+    var pick = SHELLS[0];
+    for (var i = 0; i < SHELLS.length; i++) if (SHELLS[i].key === key) pick = SHELLS[i];
+    if (pick.key === 'default') document.documentElement.removeAttribute('data-shell');
+    else document.documentElement.setAttribute('data-shell', pick.key);
+    if (persist !== false) {
+      try { localStorage.setItem('xm.shell', pick.key); } catch (e) {}
+    }
+    syncComposerSpace();
+  }
+  applyShell(currentShell(), false);
+  (function watchComposerHeight() {
+    if (!window.ResizeObserver) return;
+    var bar = document.getElementById('composerBar');
+    if (!bar) return;
+    try { new ResizeObserver(function () { syncComposerSpace(); }).observe(bar); } catch (e) {}
+  })();
+
   /* ============================================================ 移动端软键盘 */
   /**
    * 手机上输入框一聚焦，输入法会把弹窗底部的按钮整个盖住——尤其是那些
@@ -4211,6 +4300,10 @@
     {
       id: 'masonry3', name: '三列视图', desc: '更密的大 / 中 / 小卡错落排布',
       icon: '<rect x="2.5" y="4" width="5.5" height="9" rx="1.8"/><rect x="9.2" y="4" width="5.5" height="6" rx="1.8"/><rect x="15.9" y="4" width="5.5" height="10" rx="1.8"/><rect x="2.5" y="15" width="5.5" height="5" rx="1.8"/><rect x="9.2" y="12" width="5.5" height="8" rx="1.8"/><rect x="15.9" y="16" width="5.5" height="4" rx="1.8"/>'
+    },
+    {
+      id: 'masonry4', name: '四列视图', desc: '宽屏铺开，更多内容一屏看完',
+      icon: '<rect x="2" y="4" width="4.2" height="9" rx="1.5"/><rect x="7.4" y="4" width="4.2" height="6" rx="1.5"/><rect x="12.8" y="4" width="4.2" height="10" rx="1.5"/><rect x="18.2" y="4" width="3.8" height="7" rx="1.5"/><rect x="2" y="15" width="4.2" height="5" rx="1.5"/><rect x="7.4" y="12" width="4.2" height="8" rx="1.5"/><rect x="12.8" y="16" width="4.2" height="4" rx="1.5"/><rect x="18.2" y="13" width="3.8" height="7" rx="1.5"/>'
     }
   ];
   function readLayout() {
@@ -4221,6 +4314,8 @@
     return 'default';
   }
   var view = { q: '', filter: 'all', sender: '', date: '', layout: readLayout() };
+  // 首屏就把宽屏标记挂上，别等第一次 render（空列表 / 首屏慢时宽度会一直停在窄档）
+  document.documentElement.classList.toggle('feed-wide', view.layout === 'masonry4');
   var netFail = 0;             // 连续失败次数，攒够就提示断线
 
   /** 设备指纹：授权要靠它认设备（只看 IP 会让换了设备的同一个 IP 白嫖授权） */
@@ -7740,8 +7835,8 @@
     for (var i = 0; i < LAYOUTS.length; i++) if (LAYOUTS[i].id === id) return LAYOUTS[i];
     return LAYOUTS[0];
   }
-  /** 信息流真正的可用宽度。以前按 window.innerWidth 判列数，但 .wrap 有 max-width:760px，
-      宽窗口下内容封顶约 732px，窄窗口又要扣掉左右各 14px padding —— 两个方向都对不齐。
+  /** 信息流真正的可用宽度。以前按 window.innerWidth 判列数，但 .wrap 有 --content-max 封顶，
+      宽窗口下内容会被夹住，窄窗口又要扣掉左右各 14px padding —— 两个方向都对不齐。
       统一以 .feed 的内容宽为准，上面 CSS 注释说的「按容器宽度」才算数。 */
   function feedWidth() {
     var el = $('feed');
@@ -7754,17 +7849,19 @@
       MIN3 约合 720px 视口（沿用原来的三列门槛，不再一刀切进单列）。 */
   function colsFor(id, w) {
     w = (typeof w === 'number') ? w : feedWidth();
-    var MIN2 = 320, MIN3 = 690;
+    var MIN2 = 320, MIN3 = 690, MIN4 = 960;
+    if (id === 'masonry4') return w < MIN2 ? 1 : (w < MIN3 ? 2 : (w < MIN4 ? 3 : 4));
     if (id === 'masonry3') return w < MIN2 ? 1 : (w < MIN3 ? 2 : 3);
     if (id === 'masonry') return w < MIN2 ? 1 : 2;
     return 1;
   }
-  function colsLabel(n) { return n === 1 ? '单列' : n === 2 ? '双列' : '三列'; }
-  function isMasonryLayout(id) { return id === 'masonry' || id === 'masonry3'; }
+  function colsLabel(n) { return n === 1 ? '单列' : n === 2 ? '双列' : (n === 3 ? '三列' : '四列'); }
+  function isMasonryLayout(id) { return id === 'masonry' || id === 'masonry3' || id === 'masonry4'; }
+  function maxCols(id) { return id === 'masonry4' ? 4 : (id === 'masonry3' ? 3 : (id === 'masonry' ? 2 : 1)); }
   /** 降列时返回人话提示；宽度够就返回空串。 */
   function fitHint(id) {
     if (!isMasonryLayout(id)) return '';
-    var n = colsFor(id), want = id === 'masonry3' ? 3 : 2;
+    var n = colsFor(id), want = maxCols(id);
     return n < want ? '窗口较窄，实际显示' + colsLabel(n) : '';
   }
   function updateLayoutBtn() {
@@ -7886,7 +7983,8 @@
   var feedCards = [];       // 列表里按时间顺序排列的卡片元素
   var lastCols = colsFor(view.layout);  // 上次生效的列数：只在跨档时提示，拖动窗口不刷屏
   function wantCols() {
-    return colsFor(feed.classList.contains('cols-3') ? 'masonry3' : 'masonry');
+    // 列数只由当前布局决定，宽度交给 colsFor 判；不再靠 cols-3 这种单一标记反推
+    return colsFor(isMasonryLayout(view.layout) ? view.layout : 'masonry');
   }
   function syncMasonry() {
     var on = feed.classList.contains('lay-masonry');
@@ -7940,11 +8038,15 @@
 
   /** 把当前布局套到列表和每张卡上。卡片 DOM 是复用的，所以每次渲染都刷一遍尺寸档。 */
   function applyLayoutClasses() {
-    feed.classList.remove('lay-default', 'lay-compact', 'lay-masonry', 'lay-masonry3', 'cols-3', 'cols-narrow');
+    feed.classList.remove('lay-default', 'lay-compact', 'lay-masonry', 'lay-masonry3', 'lay-masonry4', 'cols-3', 'cols-4', 'cols-narrow');
     feed.classList.add('lay-' + view.layout);
-    var masonry = view.layout === 'masonry' || view.layout === 'masonry3';
-    // 三列复用交错视图的全部卡片规则，只多挂一个列数修饰类
+    var masonry = isMasonryLayout(view.layout);
+    // 三/四列复用交错视图的全部卡片规则，只多挂一个列数修饰类。
+    // 四列同时给 html 挂 feed-wide 放宽 --content-max：必须在 syncMasonry 之前生效，
+    // 否则 colsFor 读到的还是旧宽度，会少排一列。
+    document.documentElement.classList.toggle('feed-wide', view.layout === 'masonry4');
     if (view.layout === 'masonry3') feed.classList.add('lay-masonry', 'cols-3');
+    if (view.layout === 'masonry4') feed.classList.add('lay-masonry', 'cols-4');
     nodes.forEach(function (el) {
       el.classList.remove('sz-l', 'sz-m', 'sz-s');
       if (!masonry) return;
@@ -10817,6 +10919,29 @@
     return row;
   }
 
+  /** 页面布局：只改这台设备的骨架，不改内容布局（双列/三列/四列在工具条里切）。 */
+  function buildShellRow() {
+    var row = document.createElement('div');
+    row.className = 'shell-row';
+    var opts = [];
+    SHELLS.forEach(function (s) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'shell-opt' + (currentShell() === s.key ? ' on' : '');
+      b.title = s.desc;
+      b.setAttribute('aria-label', '页面布局：' + s.label);
+      b.innerHTML = svgIcon(s.icon, 1.7) + '<span>' + s.label + '</span>';
+      b.onclick = function () {
+        applyShell(s.key);
+        opts.forEach(function (o) { o.classList.remove('on'); });
+        b.classList.add('on');
+      };
+      row.appendChild(b);
+      opts.push(b);
+    });
+    return row;
+  }
+
   function buildFSizeRow() {
     var row = document.createElement('div');
     row.className = 'fs-row';
@@ -10847,6 +10972,13 @@
     head.innerHTML = '<span>主题</span>';
     wrap.appendChild(head);
     wrap.appendChild(buildThemeGrid());
+
+    var headShell = document.createElement('div');
+    headShell.className = 'dev-head';
+    headShell.style.marginTop = '18px';
+    headShell.innerHTML = '<span>页面布局</span>';
+    wrap.appendChild(headShell);
+    wrap.appendChild(buildShellRow());
 
     var headA = document.createElement('div');
     headA.className = 'dev-head';
@@ -12020,7 +12152,7 @@
     lastCols = n;
     if (!isMasonryLayout(view.layout)) return;
     var l = layoutOf(view.layout);
-    var want = l.id === 'masonry3' ? 3 : 2;
+    var want = maxCols(l.id);
     toast(n < want
       ? '窗口较窄，' + l.name + '已自动改为' + colsLabel(n) + '显示'
       : '窗口够宽，' + l.name + '已恢复' + colsLabel(n) + '显示');
@@ -12133,9 +12265,15 @@
   function sbMetrics() {
     var doc = document.documentElement;
     var ch = Math.max(doc.scrollHeight, document.body ? document.body.scrollHeight : 0);
-    var vh = window.innerHeight;
-    var max = ch - vh;
+    var winH = window.innerHeight;
+    var max = ch - winH;                 // 滚动范围仍按整个窗口算，不扣输入条
     if (max < 8) return null;            // 不足一屏，没有可滚的东西
+    // 输入置底时滚动条轨道也要短一截，不然滑块会钻到固定输入条底下
+    var reserved = 0;
+    if (doc.getAttribute('data-shell') === 'bottom') {
+      reserved = parseFloat(getComputedStyle(doc).getPropertyValue('--composer-h')) || 180;
+    }
+    var vh = Math.max(120, winH - reserved);
     var h = Math.max(36, Math.round(vh * vh / ch));
     var track = vh - 8;                  // 上下各留 4px 空气
     if (h > track) h = track;
