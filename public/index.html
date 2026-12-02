@@ -336,7 +336,9 @@
     background-image:var(--bg-image);
     background-attachment:fixed;
     background-repeat:no-repeat;
-    border-radius:18px;
+    /* 这里刻意不加圆角：底色和页面逐像素一致、边界本就看不见，
+       圆角反而会裁出四个透明小三角、让滚动内容从那里钻出来。
+       看得见的圆角由里面的输入卡片 (.composer) 自己提供。 */
   }
   /* 阴影跟着输入卡片走，别画在透明的整条 bar 上（那会露出一条矩形影子） */
   .composer-bar.stuck .composer{box-shadow:var(--shadow),0 10px 24px -20px rgba(16,24,40,.55)}
