@@ -321,12 +321,18 @@
      留 80px+ 呼吸区，不把内容一路铺到屏幕边。 */
   html.feed-wide{--content-max:1280px}
 
-  /* 输入条：滚动时吸顶悬浮。底色/毛玻璃挂在内层 wrap 上 —— 宽度和内容区一致、
-     四角带圆角，不再是一条把页面切成两半的通栏底色。
-     底色保持不透：半透明会让滚动中的消息从卡片下方透出来，像「一行字被切掉一半」。 */
+  /* 输入条：滚动时吸顶悬浮。可见的圆角容器仍是内层 .composer；
+     这一层只负责把卡片四周那圈透明缝隙填成与页面一模一样的底色。
+     必须和 body 用同一组 background + fixed 定位，才能逐像素对齐：
+     既盖住从缝隙里钻出来的滚动文字（「一行字被切掉一半」），
+     又不会像早先那样出现一条深浅不同的通栏色带。 */
   .composer-bar{
     position:sticky; top:var(--shell-top-h); z-index:25;
-    padding:0;background:none;border:0;box-shadow:none;
+    padding:0;border:0;box-shadow:none;
+    background-color:var(--bg);
+    background-image:var(--bg-image);
+    background-attachment:fixed;
+    background-repeat:no-repeat;
   }
   .composer-wrap{max-width:var(--content-max);margin:0 auto;padding:9px 14px 8px}
   /* 阴影跟着卡片走，别画在透明的整条 bar 上（那会露出一条矩形影子） */
@@ -11765,7 +11771,7 @@
     addTab('transfer', IUP, '传输', buildTransferPane());
     addTab('device', IDEV, '设备与权限', buildDeviceSection());
     if (canCfg) addTab('account', IUSERS, '账户', buildAccountSection());
-    if (canCfg) addTab('tg', ITG, 'Telegram', buildTgSection());
+    if (canCfg) addTab('tg', ITG, 'TG远程', buildTgSection());
     addTab('look', IPALETTE, '外观', buildLookPane());
 
     var ownerish = canCfg;
