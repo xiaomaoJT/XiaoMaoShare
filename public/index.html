@@ -354,15 +354,23 @@
   }
   /* 8px 只是布局高度；命中区上下各多 6px，拖拽/双击照样好点，不再占 11px */
   .cmp-resize:before{content:"";position:absolute;left:0;right:0;top:-6px;bottom:-6px}
-  /* 视觉把手：默认一小条细线；hover 亮成品牌色，并用一圈 spread 做胶囊底——
-     底色只贴着把手，不再铺满整条（整行是 flex 容器，直接上底色会拖得很长）。 */
+  /* 视觉把手：默认一段圆头细线；hover 亮成品牌色，底下浮出一个真圆角胶囊。
+     胶囊底用 :after 独立画（不再用 box-shadow spread），四角是标准半圆、更饱满圆润；
+     底色只贴着把手，不铺满整条（整行是 flex 容器，直接上底色会拖得很长）。 */
+  .cmp-resize:after{
+    content:"";position:absolute;left:50%;top:50%;z-index:0;
+    width:56px;height:18px;border-radius:99px;background:var(--accent-soft);
+    transform:translate(-50%,-50%) scale(.5);opacity:0;pointer-events:none;
+    transition:transform .18s,opacity .18s;
+  }
+  .cmp-resize:hover:after,.cmp-resize.dragging:after{transform:translate(-50%,-50%) scale(1);opacity:1}
   .cmp-resize span{
-    width:28px;height:3px;border-radius:99px;background:var(--line);
+    position:relative;z-index:1;
+    width:28px;height:4px;border-radius:99px;background:var(--line);
     transition:width .18s,background .18s,box-shadow .18s;
   }
   .cmp-resize:hover span,.cmp-resize.dragging span{
-    width:32px;background:var(--accent);
-    box-shadow:0 0 0 5px var(--accent-soft),0 1px 5px -1px rgba(76,110,245,.55);
+    width:40px;background:var(--accent);box-shadow:0 1px 5px -1px rgba(76,110,245,.55);
   }
 
   /* ---------------- 输入区 ---------------- */
@@ -576,8 +584,11 @@
   /* 筛选 + 搜索 */
   /* 筛选 Tag：每个 chip 一个色相的小圆点，选中时整颗胶囊染上同色 */
   .filters{
-    display:flex;gap:2px;padding:3px;border-radius:999px;
-    background:var(--fill);border:1px solid var(--line);box-shadow:var(--shadow-sm);
+    display:flex;gap:2px;padding:0 3px;border-radius:999px;
+    background:var(--fill);border:0;
+    /* 容器压到与旁边 .fbtn/.layout-btn 同为 29px：去掉占高的 padding/border，
+       轮廓改用 inset 阴影，不影响盒高。 */
+    box-shadow:inset 0 0 0 1px var(--line),var(--shadow-sm);
   }
   .fchip{
     display:inline-flex;align-items:center;gap:5px;
@@ -2808,17 +2819,21 @@
   .ah-tip{margin-top:8px;font-size:10.5px;color:var(--faint);line-height:1.6}
   .ah-empty{padding:8px 0;font-size:12px;color:var(--faint)}
 
-  /* 字号联动：输入区按钮文字也跟 --tfs 一起变大。
+  /* 字号联动：输入区按钮文字 / 表情也跟 --tfs 一起缩放。
      原先只有正文/附件名跟随，切到「特大」时输入区按钮还是小字，看着不协调。
-     按钮盒高固定不变，只放大字号与里面的字母图标；SVG 图标维持原尺寸。 */
-  .composer .btn{font-size:calc(13.5px * var(--tfs))}
-  .composer .to-chip{font-size:calc(12.5px * var(--tfs))}
-  .composer .tg-chip{font-size:calc(11.5px * var(--tfs))}
-  .composer .tool{font-size:calc(12.2px * var(--tfs))}
+     按钮的盒高与两行之间的上下间距同样按倍率缩放：字缩小时按钮跟着变矮、留白跟着收紧，
+     否则字小了按钮还是老高，上下一片空。SVG 图标维持原尺寸。 */
+  .composer .btn{font-size:calc(13.5px * var(--tfs));height:calc(34px * var(--tfs))}
+  .composer .to-chip{font-size:calc(12.5px * var(--tfs));height:calc(34px * var(--tfs))}
+  .composer .tg-chip{font-size:calc(11.5px * var(--tfs));height:calc(34px * var(--tfs))}
+  .composer .tool{font-size:calc(12.2px * var(--tfs));height:calc(27px * var(--tfs))}
   .composer .tool i{font-size:calc(11.5px * var(--tfs))}
   .composer .tool.mono i{font-size:calc(10.5px * var(--tfs))}
+  .composer .tool.emoji span{font-size:calc(15px * var(--tfs))}
   .composer .hint{font-size:calc(12px * var(--tfs))}
   .composer .len-chip{font-size:calc(11px * var(--tfs))}
+  .composer .bar{margin-top:calc(8px * var(--tfs))}
+  .composer .mtools-wrap{margin-top:calc(6px * var(--tfs))}
 </style>
 </head>
 <body>
