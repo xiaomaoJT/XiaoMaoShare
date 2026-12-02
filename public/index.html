@@ -1979,6 +1979,16 @@
   .tg-field input:focus{border-color:var(--accent)}
   .tg-field input::placeholder{color:var(--faint)}
   .tg-field small{font-size:11px;color:var(--faint);line-height:1.5}
+  /* 传输设置：一句短提示收在标题行里；自定义输入框默认不显示，
+     只有点了「自定义」才展开，避免三组参数各挂一条长说明+一个常显输入框。 */
+  .dev-head .tg-note{
+    font-size:11px;font-weight:500;letter-spacing:0;text-transform:none;
+    color:var(--faint);
+  }
+  .tg-custom{flex-direction:row;align-items:center;gap:7px;margin:6px 0 5px}
+  .tg-custom[hidden]{display:none}
+  .tg-custom input{width:104px;flex:none;height:30px}
+  .tg-custom .u{font-size:11px;color:var(--faint)}
   .tg-state{
     display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--faint);
     padding:7px 9px;border-radius:9px;background:var(--card-2);line-height:1.5;
@@ -2848,6 +2858,20 @@
   .composer .len-chip{font-size:calc(11px * var(--tfs))}
   .composer .bar{margin-top:calc(8px * var(--tfs))}
   .composer .mtools-wrap{margin-top:calc(6px * var(--tfs))}
+
+  /* 字号联动：工具条弹出的菜单（添加 / 布局 / 发送人 / 日期）也跟 --tfs 缩放。
+     只放文字，图标、头像、勾号维持原尺寸，避免把面板撑大。 */
+  .fpop-h{font-size:calc(10.5px * var(--tfs))}
+  .fpop-i{font-size:calc(13px * var(--tfs))}
+  .fpop-ava{font-size:calc(10.5px * var(--tfs))}
+  .lay-nm b{font-size:calc(12.5px * var(--tfs))}
+  .lay-nm small{font-size:calc(11px * var(--tfs))}
+  .lay-fit{font-size:calc(10.5px * var(--tfs))}
+  .cal-t{font-size:calc(13px * var(--tfs))}
+  .cal-wd span{font-size:calc(10.5px * var(--tfs))}
+  .cal-d{font-size:calc(12.5px * var(--tfs))}
+  .cal-clear{font-size:calc(12px * var(--tfs))}
+  .cal-meta{font-size:calc(11px * var(--tfs))}
 </style>
 </head>
 <body>
@@ -10909,7 +10933,12 @@
     function addRow(cfg) {
       var head = document.createElement('div');
       head.className = 'dev-head';
-      head.innerHTML = '<span>' + cfg.title + '</span>';
+      var ht = document.createElement('span');
+      ht.textContent = cfg.title;
+      var hn = document.createElement('small');
+      hn.className = 'tg-note';
+      hn.textContent = cfg.note;
+      head.appendChild(ht); head.appendChild(hn);
       wrap.appendChild(head);
 
       var seg = document.createElement('div');
@@ -10917,10 +10946,20 @@
       wrap.appendChild(seg);
 
       var chips = [];
-      var inp;
+      var customMode = false;
+      var customBtn, cf, inp;
       function sync() {
         var cur = cfg.read();
-        chips.forEach(function (c) { c.classList.toggle('on', c._v === cur); });
+        var matched = false;
+        chips.forEach(function (c) {
+          var on = !customMode && c._v === cur;
+          c.classList.toggle('on', on);
+          if (on) matched = true;
+        });
+        // 值不在预设里（别的设备设了非标准值）时，自动展开自定义并回填，别让用户以为没生效
+        var customOn = customMode || !matched;
+        customBtn.classList.toggle('on', customOn);
+        cf.hidden = !customOn;
         inp.value = cfg.toInput(cur);
       }
       cfg.opts.forEach(function (o) {
@@ -10930,6 +10969,7 @@
         b.textContent = o[1];
         b._v = o[0];
         b.onclick = function () {
+          customMode = false;
           // 等服务端回包拿到新 settings 再重绘高亮，否则读到旧值→按钮「点了不变」；
           // 保存失败时不假装成功（writeCfg 内部已报错）。
           writeCfg(cfg.key, o[0]).then(function (ok) {
@@ -10940,25 +10980,37 @@
         seg.appendChild(b);
       });
 
-      var cf = document.createElement('div');
-      cf.className = 'tg-field';
-      cf.style.marginTop = '10px';
-      var lb = document.createElement('label');
-      lb.textContent = '自定义（' + cfg.unit + '）';
+      // 自定义档：默认只是一枚普通胶囊，选中后才展开输入框
+      customBtn = document.createElement('button');
+      customBtn.type = 'button';
+      customBtn.className = 'fchip';
+      customBtn.textContent = '自定义';
+      customBtn.onclick = function () {
+        customMode = true;
+        sync();
+        inp.focus(); inp.select();
+      };
+      seg.appendChild(customBtn);
+
+      cf = document.createElement('div');
+      cf.className = 'tg-field tg-custom';
       inp = document.createElement('input');
       inp.type = 'number';
       inp.min = String(cfg.min);
       inp.max = String(cfg.max);
       inp.step = String(cfg.step);
+      inp.title = '自定义' + cfg.title;
+      inp.setAttribute('aria-label', '自定义' + cfg.title);
       if (cfg.placeholder) inp.placeholder = cfg.placeholder;
-      var sm = document.createElement('small');
-      sm.textContent = cfg.hint;
+      var u = document.createElement('span');
+      u.className = 'u';
+      u.textContent = cfg.unit;
       inp.onchange = function () {
         var raw = (inp.value || '').trim();
         var v = Number(raw);
         if (!raw && cfg.emptyVal !== undefined) {
           writeCfg(cfg.key, cfg.emptyVal).then(function (ok) {
-            if (ok) { sync(); toast(cfg.title + '已设为不限速'); }
+            if (ok) { customMode = false; sync(); toast(cfg.title + '已设为不限速'); }
           });
           return;
         }
@@ -10967,12 +11019,11 @@
           toast('请输入 ' + cfg.min + ' – ' + cfg.max + ' 之间的数值');
           return;
         }
-        var bytes = cfg.fromInput(v);
-        writeCfg(cfg.key, bytes).then(function (ok) {
+        writeCfg(cfg.key, cfg.fromInput(v)).then(function (ok) {
           if (ok) { sync(); toast(cfg.title + '已设为 ' + raw + ' ' + cfg.unit); }
         });
       };
-      cf.appendChild(lb); cf.appendChild(inp); cf.appendChild(sm);
+      cf.appendChild(inp); cf.appendChild(u);
       wrap.appendChild(cf);
       sync();
     }
@@ -10982,19 +11033,19 @@
       read: uploadRate, min: 0.1, max: 128, step: 0.5,
       toInput: function (v) { return v ? String(+(v / 1048576).toFixed(2)) : ''; },
       fromInput: function (v) { return Math.round(v * 1048576); },
-      opts: [[0, '不限速（默认）'], [2097152, '2 MB/s'],
-             [4194304, '4 MB/s'], [8388608, '8 MB/s'], [16777216, '16 MB/s']],
-      hint: '0 = 按链路全速。传的时候网络卡才调低。',
+      opts: [[0, '不限速'], [2097152, '2 MB/s'],
+             [4194304, '4 MB/s'], [8388608, '8 MB/s']],
+      note: '网络卡才调低；0 = 按链路全速',
       placeholder: '留空 = 不限速', emptyVal: 0
     });
 
     addRow({
-      key: UPPAR_KEY, title: '上传并发', unit: '个文件',
+      key: UPPAR_KEY, title: '上传并发', unit: '个',
       read: uploadParallel, min: 1, max: 16, step: 1,
       toInput: function (v) { return String(v); },
       fromInput: function (v) { return Math.round(v); },
-      opts: [[1, '1 个'], [2, '2 个'], [3, '3 个'], [4, '4 个（默认）']],
-      hint: '同时传几个文件；网络卡就调小，排队逐个传。'
+      opts: [[1, '1 个'], [2, '2 个'], [4, '4 个']],
+      note: '同时传几个文件；网络卡就调小'
     });
 
     addRow({
@@ -11002,14 +11053,13 @@
       read: uploadChunk, min: 0.25, max: 64, step: 0.5,
       toInput: function (v) { return String(+(v / 1048576).toFixed(2)); },
       fromInput: function (v) { return Math.round(v * 1048576); },
-      opts: [[1048576, '1 MB'], [2097152, '2 MB'], [4194304, '4 MB'],
-             [8388608, '8 MB（默认）'], [16777216, '16 MB']],
-      hint: '大文件切片传，某片失败只重发该片。改完对之后的文件生效。'
+      opts: [[2097152, '2 MB'], [8388608, '8 MB'], [16777216, '16 MB']],
+      note: '大文件切片传，失败只重发该片；改完对之后的文件生效'
     });
 
     var tip = document.createElement('div');
     tip.className = 'dev-hint';
-    tip.textContent = '以上对所有设备生效：管理员/主控改一次，其他设备（含主控端）会自动跟着变，不用刷新。';
+    tip.textContent = '以上对所有设备生效：管理员/主控改一次，其他设备自动跟着变，不用刷新。';
     wrap.appendChild(tip);
     return wrap;
   }
