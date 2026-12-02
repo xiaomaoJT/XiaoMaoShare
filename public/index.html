@@ -171,7 +171,7 @@
   }
   /* 毛玻璃主题：卡片透出背景，但必须留住可读性 */
   :root[data-theme="glass"] .card,
-  :root[data-theme="glass"] .composer-wrap,
+  :root[data-theme="glass"] .composer,
   :root[data-theme="glass"] .peer,
   :root[data-theme="glass"] .chip,
   :root[data-theme="glass"] .btn.ghost,
@@ -322,24 +322,26 @@
   html.feed-wide{--content-max:1280px}
 
   /* 输入条：滚动时吸顶悬浮。整条 bar 保持透明，不做通栏遮挡。
-     卡片本体提到 .composer-wrap 上——它就是一张和信息流卡片同宽、同圆角的卡片，
-     连拖拽手柄和输入内容一起包进去，缝隙自然消失、背后内容再也透不出来。
-     宽度按内容区扣掉 wrap 的左右内边距，确保和信息流卡片左右对齐。 */
+     .composer-wrap 与内容区同宽、带圆角，底色用和页面一致的不透明色：
+     它负责把输入卡片外围那圈间距（上 9 / 下 8 / 左右 14px）填实——
+     间距照旧留着，但滚动内容再也钻不出来；圆角让这圈底色四角也圆润。
+     真正的输入卡片 (.composer) 仍是独立的一张，两者之间就是这圈间距。 */
   .composer-bar{
     position:sticky; top:var(--shell-top-h); z-index:25;
     padding:0;background:none;border:0;box-shadow:none;
   }
   .composer-wrap{
-    width:calc(100% - 28px);max-width:calc(var(--content-max) - 28px);margin:0 auto;
-    padding:12px 14px;
-    background:var(--card);border:1px solid var(--line);border-radius:18px;
-    box-shadow:var(--shadow);transition:border-color .18s;
+    max-width:var(--content-max);margin:0 auto;padding:9px 14px 8px;
+    background-color:var(--bg);
+    background-image:var(--bg-image);
+    background-attachment:fixed;
+    background-repeat:no-repeat;
+    border-radius:18px;
   }
-  .composer-wrap:focus-within{border-color:var(--accent)}
-  /* 阴影跟着卡片走，别画在透明的整条 bar 上（那会露出一条矩形影子） */
-  .composer-bar.stuck .composer-wrap{box-shadow:var(--shadow),0 10px 24px -20px rgba(16,24,40,.55)}
-  /* 收起后只留一条细胶囊：外框让位，胶囊自己当卡片 */
-  .composer-bar.folded .composer-wrap{padding:4px 14px;background:none;border-color:transparent;box-shadow:none}
+  /* 阴影跟着输入卡片走，别画在透明的整条 bar 上（那会露出一条矩形影子） */
+  .composer-bar.stuck .composer{box-shadow:var(--shadow),0 10px 24px -20px rgba(16,24,40,.55)}
+  /* 收起后只留一条细胶囊，上下留白跟着收掉 */
+  .composer-bar.folded .composer-wrap{padding:4px 14px}
 
   /* 输入区收起 / 展开：收起后只留一条细胶囊，sticky 仍在，随时点开 */
   .composer-bar.folded .composer{display:none}
@@ -380,10 +382,13 @@
   }
 
   /* ---------------- 输入区 ----------------
-     卡片外观（背景/圆角/边框/阴影）已上移到 .composer-wrap，这里只做内容布局，
-     免得外层卡片里再套一张卡片、多出一道边。 */
-  .composer{padding:0}
-  .composer:focus-within{border-color:transparent}
+     输入卡片自己保留完整卡片外观；外围 .composer-wrap 那圈带底色的间距负责挡住
+     滚动内容，两者叠起来是「一张卡片 + 一圈留白」，不会显得拥挤。 */
+  .composer{
+    background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;
+    box-shadow:var(--shadow); transition:border-color .18s;
+  }
+  .composer:focus-within{border-color:var(--accent)}
   .bar{display:flex;align-items:center;gap:8px;margin-top:8px}
   .btn{
     appearance:none;border:0;cursor:pointer;font:inherit;font-size:13.5px;font-weight:600;
@@ -2792,7 +2797,7 @@
   html[data-shell="bottom"] .composer-bar{
     position:fixed;left:0;right:0;bottom:0;top:auto;z-index:45;
   }
-  html[data-shell="bottom"] .composer-wrap{box-shadow:var(--shadow),0 -12px 30px -22px rgba(16,24,40,.55)}
+  html[data-shell="bottom"] .composer{box-shadow:var(--shadow),0 -12px 30px -22px rgba(16,24,40,.55)}
   /* 输入区挪到窗口底部后，拖拽手柄要跟着翻到卡片上沿——仍在下面就会贴着屏幕边，够不着 */
   html[data-shell="bottom"] .composer{display:flex;flex-direction:column}
   html[data-shell="bottom"] .cmp-resize{order:-1;margin:0 0 5px}
@@ -2849,7 +2854,7 @@
   html[data-rail="on"] .composer-bar{
     position:fixed;left:var(--shell-rail-w);right:0;bottom:0;top:auto;z-index:45;
   }
-  html[data-rail="on"] .composer-wrap{box-shadow:var(--shadow),0 -12px 30px -22px rgba(16,24,40,.55)}
+  html[data-rail="on"] .composer{box-shadow:var(--shadow),0 -12px 30px -22px rgba(16,24,40,.55)}
   html[data-rail="on"] .composer{display:flex;flex-direction:column}
   html[data-rail="on"] .cmp-resize{order:-1;margin:0 0 5px}
   html[data-rail="on"] .wrap{padding-bottom:calc(var(--composer-h,180px) + 24px)}
