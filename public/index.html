@@ -1056,11 +1056,12 @@
   .fpv-dl:hover{background:var(--accent);border-color:var(--accent);color:#fff}
   .fpv-dl svg{width:13px;height:13px;flex:none}
   .fpv-loc{
-    height:32px;width:32px;padding:0;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;
+    height:32px;padding:0 12px;border-radius:9px;white-space:nowrap;
     background:var(--card-2);border:1px solid var(--line);color:var(--sub);cursor:pointer;transition:.15s;
+    font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;
   }
   .fpv-loc:hover{background:var(--accent);border-color:var(--accent);color:#fff}
-  .fpv-loc svg{width:14px;height:14px;flex:none}
+  .fpv-loc svg{width:13px;height:13px;flex:none}
   .fpv-loc[hidden]{display:none}
   .fpv-x{
     width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--card-2);
@@ -1126,6 +1127,7 @@
   .fpv-mode[hidden], .fpv-find[hidden]{display:none}
   .fpv-mode:hover, .fpv-find:hover{background:var(--accent);border-color:var(--accent);color:#fff}
   .fpv-find svg{width:14px;height:14px}
+  .fpv-mode svg{width:13px;height:13px;flex:none}
   /* JS hover 兜底：桌面壳个别场景下 CSS :hover 不生效，
      mouseenter/mouseleave 挂 .hov 类，同样的配色再保证一遍 */
   .fpv-mode.hov, .fpv-find.hov, .fpv-dl.hov, .fpv-loc.hov{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -3683,6 +3685,9 @@
   var IQUOTE = svgIcon('<path d="M8 7c-2 0-3.5 1.6-3.5 3.6V14H8v-3H6.5v-1c0-.9.7-1.5 1.5-1.5V7zm8 0c-2 0-3.5 1.6-3.5 3.6V14H16v-3h-1.5v-1c0-.9.7-1.5 1.5-1.5V7z"/>', 1.8);
   // 打开位置：文件夹外形
   var ILOC = svgIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>', 1.8);
+  // 预览头部「运行 / 代码」切换：两个状态各配一个图标，按钮宽度不跳
+  var IRUN = svgIcon('<path d="M8 5.4l10.2 6.6L8 18.6z" fill="currentColor" stroke="none"/>');
+  var ICODE = svgIcon('<path d="M8.5 7.5L4 12l4.5 4.5"/><path d="M15.5 7.5L20 12l-4.5 4.5"/>', 2);
   // 置顶：图钉。钉住的消息会被排到所有设备列表的最前面（仅管理员可点）
   var IPIN = svgIcon('<path d="M12 17v4"/><path d="M5 16h14v-1.2a2 2 0 0 0-1.1-1.8l-1.6-.8A2 2 0 0 1 15 10.4V7h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v3.4a2 2 0 0 1-1.1 1.8l-1.6.8A2 2 0 0 0 5 14.8Z"/>', 1.7);
   // 保留：书签。点了就被排除在自动清理之外，所以图标常驻、不随 hover 藏
@@ -5344,8 +5349,8 @@
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>' +
               '<span>查找</span>' +
             '</button>' +
-            '<button type="button" class="fpv-mode" hidden></button>' +
-            '<button type="button" class="fpv-loc" hidden title="在文件夹里显示这份文件" aria-label="打开位置">' + ILOC + '</button>' +
+            '<button type="button" class="fpv-mode" hidden><span class="fpv-mode-i"></span><span class="fpv-mode-t"></span></button>' +
+            '<button type="button" class="fpv-loc" hidden title="在文件夹里显示这份文件">' + ILOC + '<span>文件位置</span></button>' +
             '<a class="fpv-dl" download>' + IDL + '<span>下载</span></a>' +
             '<button type="button" class="fpv-x" aria-label="关闭预览">✕</button>' +
           '</div>' +
@@ -5741,6 +5746,11 @@
     fpvEl.querySelector('.fpv-find-i').value = '';
     fpvEl.querySelector('.fpv-fc').textContent = '';
     var modeBtn = fpvEl.querySelector('.fpv-mode');
+    // 只换内部图标和文字，不重建按钮节点：桌面壳的 hover 坐标判定挂在按钮本身上
+    function setModeBtn(label) {
+      modeBtn.querySelector('.fpv-mode-i').innerHTML = (label === '代码' ? ICODE : IRUN);
+      modeBtn.querySelector('.fpv-mode-t').textContent = label;
+    }
     fpvEl.querySelector('.fpv-find').hidden = true;
     modeBtn.hidden = true;
     fpvState = null;
@@ -5796,12 +5806,12 @@
     // HTML：加「运行 / 代码」切换，默认看代码
     if (isHtml) {
       modeBtn.hidden = false;
-      modeBtn.textContent = '运行';
+      setModeBtn('运行');
       modeBtn.onclick = function () {
         if (!fpvState) return;
         var running = fpvState.mode === 'run';
         fpvState.mode = running ? 'code' : 'run';
-        modeBtn.textContent = running ? '运行' : '代码';
+        setModeBtn(running ? '运行' : '代码');
         fpvClearBody();   // 切回代码视图同样要释放 iframe，别让它留在 DOM 里跑
         if (fpvState.mode === 'run') {
           // 运行视图关掉查找
