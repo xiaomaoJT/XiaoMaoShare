@@ -1437,8 +1437,20 @@
     transition:bottom .18s ease;
   }
   .toast{
-    background:rgba(20,23,28,.94);color:#fff;font-size:13px;padding:9px 16px;border-radius:11px;
-    box-shadow:0 8px 24px rgba(0,0,0,.28);animation:tin .22s ease;max-width:80vw;text-align:center;
+    /* 浅色卡片式提示：跟主题变量走，别再用一整块黑底压在内容上 */
+    background:rgba(255,255,255,.92);color:#303846;
+    border:1px solid rgba(28,38,58,.09);
+    font-size:13px;padding:9px 15px;border-radius:11px;
+    box-shadow:0 6px 20px -10px rgba(24,34,54,.24),0 1px 3px rgba(24,34,54,.06);
+    -webkit-backdrop-filter:blur(12px) saturate(140%);backdrop-filter:blur(12px) saturate(140%);
+    animation:tin .22s ease;max-width:80vw;text-align:center;
+  }
+  :root[data-theme="dark"] .toast{
+    background:rgba(34,40,50,.93);color:#eef2f8;border-color:rgba(255,255,255,.11);
+    box-shadow:0 8px 22px -10px rgba(0,0,0,.5);
+  }
+  :root[data-theme="glass"] .toast{
+    background:rgba(255,255,255,.76);border-color:rgba(255,255,255,.9);
   }
   @keyframes tin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
@@ -3671,15 +3683,31 @@
   var IUSERS = svgIcon('<circle cx="9" cy="8" r="3.2"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M16.4 5.4a3 3 0 0 1 0 5.3M18 20a6.2 6.2 0 0 0-2.1-4.6"/>', 1.9);
   var ILOGOUT = svgIcon('<path d="M15 17l5-5-5-5"/><path d="M20 12H9"/><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6"/>', 1.9);
 
-  function toast(msg) {
+  /** 第 2 个参数用来合并同类提示（布局跨档、窗口缩放等）：同一 key 只留一条，
+      再触发时刷新文案和倒计时，不往上堆。普通提示不传 key，仍各说各的。 */
+  function toast(msg, key) {
     var box = $('toasts');
-    var el = document.createElement('div');
-    el.className = 'toast';
+    var k = key || msg;
+    var el = null;
+    for (var i = 0; i < box.children.length; i++) {
+      if (box.children[i]._xmToastKey === k) { el = box.children[i]; break; }
+    }
+    if (el) {
+      clearTimeout(el._xmToastTimer);
+      clearTimeout(el._xmToastHide);
+      el.style.transition = 'none'; el.style.opacity = '1';
+    } else {
+      el = document.createElement('div');
+      el.className = 'toast';
+      el._xmToastKey = k;
+      box.appendChild(el);
+      // 连续操作最多留 3 条，超出的先让最旧的退场
+      while (box.children.length > 3) box.removeChild(box.firstChild);
+    }
     el.textContent = msg;
-    box.appendChild(el);
-    setTimeout(function () {
+    el._xmToastTimer = setTimeout(function () {
       el.style.transition = 'opacity .25s'; el.style.opacity = '0';
-      setTimeout(function () { el.remove(); }, 260);
+      el._xmToastHide = setTimeout(function () { el.remove(); }, 260);
     }, 1900);
   }
 
@@ -3838,7 +3866,7 @@
     if (!rail || !topIn) return;
     var want = key === 'rail' && window.innerWidth >= 760;
     var on = root.getAttribute('data-rail') === 'on';
-    if (want === on) return;
+    if (want === on) return null;
     if (want) {
       var slots = [];
       var items = topIn.querySelectorAll(RAIL_ITEMS);
@@ -3861,6 +3889,19 @@
       rail._xmSlots = null;
       root.removeAttribute('data-rail');
     }
+    return want ? 'on' : 'off';
+  }
+  /* 侧栏降级 / 恢复提示：窗口拖动会连续触发 resize，延后一小会儿只报最终态，
+     同一个 key 交给 toast() 合并，避免一拖就堆一叠。 */
+  var shellToastTimer = null, shellAnnounced = null;
+  function announceShellView(msg, state) {
+    clearTimeout(shellToastTimer);
+    shellToastTimer = setTimeout(function () {
+      shellToastTimer = null;
+      if (shellAnnounced === state) return;
+      shellAnnounced = state;
+      toast(msg, 'shell-view');
+    }, 260);
   }
   function applyShell(key, persist) {
     var pick = SHELLS[0];
@@ -3870,8 +3911,24 @@
     if (persist !== false) {
       try { localStorage.setItem('xm.shell', pick.key); } catch (e) {}
     }
-    syncRail(pick.key);
+    var railChange = syncRail(pick.key);
     syncComposerSpace();
+    // 手动点选：明确告诉用户切到了哪个视图；窄屏选侧栏时顺带说明为何没生效
+    if (persist !== false) {
+      clearTimeout(shellToastTimer);
+      shellAnnounced = railChange || (document.documentElement.getAttribute('data-rail') === 'on' ? 'on' : 'off');
+      toast('已切换为' + pick.label + '视图' +
+        (pick.key === 'rail' && window.innerWidth < 760 ? '（窗口较窄，窗口变宽后自动恢复）' : ''), 'shell-switch');
+    } else {
+      shellAnnounced = railChange || (document.documentElement.getAttribute('data-rail') === 'on' ? 'on' : 'off');
+    }
+  }
+  function onShellResize() {
+    var change = syncRail(currentShell());
+    if (!change) return;
+    announceShellView(change === 'off'
+      ? '窗口较窄，侧边栏视图已切回默认视图，窗口变宽后自动恢复'
+      : '窗口够宽，侧边栏视图已恢复', change);
   }
   /* 侧栏底部版本号：meta[name=xm-ver] 由服务端注入真实版本（pkg.version），
      这里只负责显示，不额外发 /api/version 请求。 */
@@ -3883,12 +3940,12 @@
     el.textContent = (v && v !== '__APP_VERSION__') ? 'v' + v : '';
   })();
   applyShell(currentShell(), false);
-  window.addEventListener('resize', function () { syncRail(currentShell()); });
+  window.addEventListener('resize', onShellResize);
   /* 某些内嵌 WebView 的 resize 派发不稳定，再挂一层跨断点监听兜底 */
   if (window.matchMedia) {
     try {
       var railMq = window.matchMedia('(min-width:760px)');
-      var onRailMq = function () { syncRail(currentShell()); };
+      var onRailMq = function () { onShellResize(); };
       if (railMq.addEventListener) railMq.addEventListener('change', onRailMq);
       else if (railMq.addListener) railMq.addListener(onRailMq);
     } catch (e) {}
@@ -8058,8 +8115,6 @@
     if (view.layout === l.id) return;
     view.layout = l.id;
     try { localStorage.setItem('xm.layout', l.id); } catch (e) {}
-    updateLayoutBtn();
-    lastCols = colsFor(l.id);
     // 换布局后清掉上一视图的就地展开态，宽度变了也重新量一遍折叠高度
     nodes.forEach(function (el) {
       el.classList.remove('expanded');
@@ -8070,8 +8125,14 @@
     nodes.forEach(resetClamp);
     render(true);
     nodes.forEach(maybeClamp);
+    // 必须等新布局的 DOM 生效后再量：上一布局的容器宽会把列数和提示带偏
+    lastCols = colsFor(l.id);
+    // 手动切布局时撤销上一次尚未播报的缩放提示，别过一会儿又冒出来
+    colsAnnounced = lastCols;
+    clearTimeout(colsToastTimer);
+    updateLayoutBtn();
     var hint = fitHint(l.id);
-    toast('已切换为' + l.name + (hint ? '（' + hint + '，窗口变宽后自动恢复）' : ''));
+    toast('已切换为' + l.name + (hint ? '（' + hint + '，窗口变宽后自动恢复）' : ''), 'layout-switch');
   }
   function toggleSenderPop(btn) {
     if (!senderPop) return;
@@ -8135,6 +8196,18 @@
       换成真实列容器以后，这两条从原理上不存在。 */
   var feedCards = [];       // 列表里按时间顺序排列的卡片元素
   var lastCols = colsFor(view.layout);  // 上次生效的列数：只在跨档时提示，拖动窗口不刷屏
+  /* 拖动窗口会连着跨好几档：分列立刻跟上，提示等停手 260ms 再报最终态。
+     colsAnnounced 记的是上一次真正播报过的列数，来回拖动回到原档就不再打扰。 */
+  var colsToastTimer = null, colsAnnounced = lastCols;
+  function announceCols(n) {
+    if (!isMasonryLayout(view.layout) || n === colsAnnounced) return;
+    colsAnnounced = n;
+    var l = layoutOf(view.layout);
+    var want = maxCols(l.id);
+    toast(n < want
+      ? '窗口较窄，' + l.name + '已自动改为' + colsLabel(n) + '显示'
+      : '窗口够宽，' + l.name + '已恢复' + colsLabel(n) + '显示', 'layout-cols');
+  }
   function wantCols() {
     // 列数只由当前布局决定，宽度交给 colsFor 判；不再靠 cols-3 这种单一标记反推
     return colsFor(isMasonryLayout(view.layout) ? view.layout : 'masonry');
@@ -11085,6 +11158,7 @@
       b.setAttribute('aria-label', '页面布局：' + s.label);
       b.innerHTML = svgIcon(s.icon, 1.7) + '<span>' + s.label + '</span>';
       b.onclick = function () {
+        if (currentShell() === s.key) return;
         applyShell(s.key);
         opts.forEach(function (o) { o.classList.remove('on'); });
         b.classList.add('on');
@@ -12301,11 +12375,11 @@
     if (n === lastCols) return;
     lastCols = n;
     if (!isMasonryLayout(view.layout)) return;
-    var l = layoutOf(view.layout);
-    var want = maxCols(l.id);
-    toast(n < want
-      ? '窗口较窄，' + l.name + '已自动改为' + colsLabel(n) + '显示'
-      : '窗口够宽，' + l.name + '已恢复' + colsLabel(n) + '显示');
+    clearTimeout(colsToastTimer);
+    colsToastTimer = setTimeout(function () {
+      colsToastTimer = null;
+      announceCols(colsFor(view.layout));
+    }, 260);
     updateLayoutBtn();
   });
   var qEl = $('q');
