@@ -879,7 +879,8 @@
     transition:opacity .12s ease,transform .12s ease;transform:translateY(4px);
     font-size:12.5px;line-height:1.5;
   }
-  .link-peek.on{opacity:1;visibility:visible;transform:translateY(0)}
+  /* 显示时可交互，鼠标才能移进卡片点「复制」；隐藏时仍不拦事件 */
+  .link-peek.on{opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto}
   .link-peek .lp-copy{
     position:absolute;right:8px;top:8px;pointer-events:auto;
     border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--accent);
@@ -12955,8 +12956,16 @@
       peekA = null;
       peek.classList.remove('on');
     }
-    function showPeek(a) {
+    function keepPeek() {
+      if (peekTimer) { clearTimeout(peekTimer); peekTimer = null; }
+    }
+    // 移出链接后留一点时间让鼠标走到卡片上；中途回到链接或卡片就取消
+    function scheduleHide() {
       if (peekTimer) clearTimeout(peekTimer);
+      peekTimer = setTimeout(hidePeek, 320);
+    }
+    function showPeek(a) {
+      if (peekTimer) { clearTimeout(peekTimer); peekTimer = null; }
       peekA = a;
       var raw = a.getAttribute('data-xm-u') || a.href;
       peekCopy.setAttribute('data-url', raw);
@@ -12983,25 +12992,28 @@
       peek.style.top = y + 'px';
     }
     document.addEventListener('mouseover', function (e) {
-      // 鼠标移进提示卡（含复制按钮）时保持显示，别把按钮点没了
-      if (e.target.closest && e.target.closest('#linkPeek')) {
-        if (peekTimer) { clearTimeout(peekTimer); peekTimer = null; }
-        return;
-      }
+      // 鼠标移进提示卡（含复制按钮）时保持显示
+      if (e.target.closest && e.target.closest('#linkPeek')) { keepPeek(); return; }
       var a = e.target.closest && e.target.closest('a[data-xm-u]');
-      if (a) { if (a !== peekA) showPeek(a); return; }
-      if (peekA) hidePeek();
+      if (a) { if (a !== peekA) showPeek(a); else keepPeek(); return; }
+      // 不在这里立刻隐藏：从链接移到卡片途中会经过非链接区域
     });
     document.addEventListener('mouseout', function (e) {
+      var inPeek = e.target.closest && e.target.closest('#linkPeek');
       var a = e.target.closest && e.target.closest('a[data-xm-u]');
-      if (a && a === peekA) {
-        var to = e.relatedTarget;
-        if (to && to.closest && to.closest('#linkPeek')) return;
-        if (!to || !to.closest || to.closest('a[data-xm-u]') !== a) {
-          peekTimer = setTimeout(hidePeek, 100);
-        }
-      }
+      if (!inPeek && !(a && a === peekA)) return;
+      var to = e.relatedTarget;
+      // 落点仍在卡片或链接上就别收
+      if (to && to.closest && (to.closest('#linkPeek') || to.closest('a[data-xm-u]'))) return;
+      scheduleHide();
     });
+    peek.addEventListener('mouseenter', keepPeek);
+    peek.addEventListener('mouseleave', scheduleHide);
+    // 在别处按下鼠标（要框选等）先收起卡片，免得挡住框选；点卡片里的按钮不收
+    document.addEventListener('mousedown', function (e) {
+      if (e.target.closest && e.target.closest('#linkPeek')) return;
+      if (peekA) hidePeek();
+    }, true);
     peekCopy.addEventListener('click', function (e) {
       e.stopPropagation();
       var raw = peekCopy.getAttribute('data-url') || '';
@@ -13017,6 +13029,13 @@
     document.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('a[data-xm-u]');
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      // 框选链接文字后松手，浏览器仍会派发一次 click：选区碰到这条链接就别预览/跳转
+      var sel = window.getSelection();
+      if (sel && sel.rangeCount && !sel.isCollapsed) {
+        for (var si = 0; si < sel.rangeCount; si++) {
+          if (sel.getRangeAt(si).intersectsNode(a)) { e.preventDefault(); return; }
+        }
+      }
       var kind = a.getAttribute('data-xm-k');
       var raw = a.getAttribute('data-xm-u') || a.href;
       hidePeek();
