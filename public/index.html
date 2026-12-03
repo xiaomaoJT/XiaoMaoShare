@@ -1127,6 +1127,7 @@
   .fpv-mode[hidden], .fpv-find[hidden]{display:none}
   .fpv-mode:hover, .fpv-find:hover{background:var(--accent);border-color:var(--accent);color:#fff}
   .fpv-find svg{width:14px;height:14px}
+  .fpv-mode-i{display:inline-flex;align-items:center;justify-content:center}
   .fpv-mode svg{width:13px;height:13px;flex:none}
   /* JS hover 兜底：桌面壳个别场景下 CSS :hover 不生效，
      mouseenter/mouseleave 挂 .hov 类，同样的配色再保证一遍 */
@@ -5350,7 +5351,7 @@
               '<span>查找</span>' +
             '</button>' +
             '<button type="button" class="fpv-mode" hidden><span class="fpv-mode-i"></span><span class="fpv-mode-t"></span></button>' +
-            '<button type="button" class="fpv-loc" hidden title="在文件夹里显示这份文件">' + ILOC + '<span>文件位置</span></button>' +
+            '<button type="button" class="fpv-loc" hidden title="在文件夹里显示这份文件">' + ILOC + '<span>位置</span></button>' +
             '<a class="fpv-dl" download>' + IDL + '<span>下载</span></a>' +
             '<button type="button" class="fpv-x" aria-label="关闭预览">✕</button>' +
           '</div>' +
