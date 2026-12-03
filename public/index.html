@@ -1363,16 +1363,22 @@
   }
 
   /* ---------------- 浮层 ---------------- */
-  .drop{
-    position:fixed;inset:0;z-index:80;display:none;place-items:center;
-    background:rgba(12,15,20,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
-  }
-  .drop.on{display:grid}
+  /* 拖文件进窗口：整窗都接收，但只高亮输入卡片，不再全屏压暗内容 */
+  .drop{position:fixed;inset:0;z-index:130;display:none;pointer-events:none}
+  .drop.on{display:block}
   .drop-in{
-    border:2px dashed rgba(255,255,255,.72);border-radius:22px;padding:36px 50px;color:#fff;
-    font-size:15px;font-weight:600;text-align:center;background:rgba(255,255,255,.08);pointer-events:none;
+    position:absolute;box-sizing:border-box;
+    border:2px dashed rgba(var(--accent-rgb),.95);border-radius:18px;
+    background:rgba(var(--accent-rgb),.1);
+    box-shadow:0 0 0 4px rgba(var(--accent-rgb),.12),0 10px 30px -12px rgba(0,0,0,.35);
   }
-  .drop-in span{display:block;margin-top:7px;font-size:12px;font-weight:400;opacity:.78}
+  .drop-label{
+    position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);
+    padding:5px 12px;border-radius:999px;white-space:nowrap;
+    background:var(--accent);color:#fff;font-size:12.5px;font-weight:650;
+    box-shadow:0 6px 18px -6px rgba(var(--accent-rgb),.85);
+  }
+  html[data-shell="bottom"] .drop-label,html[data-rail="on"] .drop-label{top:auto;bottom:calc(100% + 8px)}
   .lightbox{
     position:fixed;inset:0;z-index:90;display:none;place-items:center;
     background:rgba(8,10,14,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:0;
@@ -3240,7 +3246,7 @@
 <!-- 沉浸式悬浮滚动条：原生滚动条被整体隐藏（见样式区注释），这条是自绘的 -->
 <div id="xmSb" aria-hidden="true"><b></b></div>
 
-<div class="drop" id="drop"><div class="drop-in">松开即可添加到输入区<span>文件会先放在输入框，不会自动发送</span></div></div>
+<div class="drop" id="drop"><div class="drop-in"><span class="drop-label">松开即可添加到输入区</span></div></div>
 <div class="read-pop" id="readPop" hidden></div>
 <div class="link-peek" id="linkPeek" aria-hidden="true"><button type="button" class="lp-copy">复制</button><div class="lp-host"></div><div class="lp-url"></div></div>
 <div class="lightbox" id="lb">
@@ -12681,13 +12687,30 @@
     } catch (e) { toast(e.message || '清空失败'); }
   });
 
-  // 拖拽
-  var dropEl = $('drop'), dragDepth = 0;
+  // 拖拽：整窗都接收，但只在输入卡片上局部高亮，不再全屏压暗内容
+  var dropEl = $('drop'), dropIn = dropEl.querySelector('.drop-in'), dragDepth = 0;
+  function positionDropHint() {
+    var bar = $('composerBar');
+    var folded = bar && bar.classList.contains('folded');
+    var target = folded ? (bar.querySelector('.cmp-peek') || bar) : ($('composer') || bar);
+    if (!target) return;
+    var r = target.getBoundingClientRect();
+    var left = Math.max(0, r.left), top = Math.max(0, r.top);
+    var right = Math.min(window.innerWidth, r.right), bottom = Math.min(window.innerHeight, r.bottom);
+    dropIn.style.left = left + 'px';
+    dropIn.style.top = top + 'px';
+    dropIn.style.width = Math.max(0, right - left) + 'px';
+    dropIn.style.height = Math.max(0, bottom - top) + 'px';
+    dropIn.style.borderRadius = folded ? '12px' : '18px';
+  }
   window.addEventListener('dragenter', function (e) {
     if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') === -1) return;
-    dragDepth++; dropEl.classList.add('on');
+    dragDepth++; dropEl.classList.add('on'); positionDropHint();
   });
-  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('dragover', function (e) {
+    e.preventDefault();
+    if (dropEl.classList.contains('on')) positionDropHint();
+  });
   window.addEventListener('dragleave', function () {
     dragDepth = Math.max(0, dragDepth - 1);
     if (!dragDepth) dropEl.classList.remove('on');
