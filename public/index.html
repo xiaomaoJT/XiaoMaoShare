@@ -868,18 +868,24 @@
     cursor:pointer;letter-spacing:.2px;
   }
   .more:hover{text-decoration:underline}
-  .text-body a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(var(--accent-rgb),.35)}
+  .text-body a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(var(--accent-rgb),.35);-webkit-user-drag:none;user-drag:none;user-select:text;-webkit-user-select:text}
   .text-body a:hover{border-bottom-color:var(--accent)}
 
   /* 链接悬停卡：显示真实域名 + 完整 URL，防短链/伪装链接钓鱼 */
   .link-peek{
-    position:fixed;z-index:1200;max-width:min(420px,calc(100vw - 24px));
-    padding:9px 11px;border-radius:10px;background:var(--card);border:1px solid var(--line);
+    position:fixed;z-index:1200;max-width:min(460px,calc(100vw - 24px));
+    padding:9px 64px 9px 11px;border-radius:10px;background:var(--card);border:1px solid var(--line);
     box-shadow:0 8px 28px rgba(0,0,0,.22);pointer-events:none;opacity:0;visibility:hidden;
     transition:opacity .12s ease,transform .12s ease;transform:translateY(4px);
     font-size:12.5px;line-height:1.5;
   }
   .link-peek.on{opacity:1;visibility:visible;transform:translateY(0)}
+  .link-peek .lp-copy{
+    position:absolute;right:8px;top:8px;pointer-events:auto;
+    border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--accent);
+    padding:3px 9px;font-size:11.5px;font-weight:600;line-height:1.4;cursor:pointer;font-family:inherit;
+  }
+  .link-peek .lp-copy:hover{background:rgba(var(--accent-rgb),.1);border-color:rgba(var(--accent-rgb),.5)}
   .link-peek .lp-host{font-weight:700;font-size:13px;margin-bottom:3px;word-break:break-all}
   .link-peek .lp-url{color:var(--sub);word-break:break-all;overflow-wrap:anywhere;font-size:11.5px}
   .link-peek .lp-warn{color:#e0524a;font-weight:700;margin-left:6px}
@@ -903,7 +909,7 @@
   .md blockquote{margin:.55em 0;padding:.1em 0 .1em .82em;border-left:3px solid var(--line);color:var(--sub)}
   .md blockquote p:last-child{margin-bottom:0}
   .md hr{border:0;border-top:1px solid var(--line);margin:1.05em 0}
-  .md a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(var(--accent-rgb),.35)}
+  .md a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(var(--accent-rgb),.35);-webkit-user-drag:none;user-drag:none;user-select:text;-webkit-user-select:text}
   .md a:hover{border-bottom-color:var(--accent)}
   .md code{
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;
@@ -1366,6 +1372,7 @@
     border:2px dashed rgba(255,255,255,.72);border-radius:22px;padding:36px 50px;color:#fff;
     font-size:15px;font-weight:600;text-align:center;background:rgba(255,255,255,.08);pointer-events:none;
   }
+  .drop-in span{display:block;margin-top:7px;font-size:12px;font-weight:400;opacity:.78}
   .lightbox{
     position:fixed;inset:0;z-index:90;display:none;place-items:center;
     background:rgba(8,10,14,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:0;
@@ -3233,9 +3240,9 @@
 <!-- 沉浸式悬浮滚动条：原生滚动条被整体隐藏（见样式区注释），这条是自绘的 -->
 <div id="xmSb" aria-hidden="true"><b></b></div>
 
-<div class="drop" id="drop"><div class="drop-in">松开即可发送</div></div>
+<div class="drop" id="drop"><div class="drop-in">松开即可添加到输入区<span>文件会先放在输入框，不会自动发送</span></div></div>
 <div class="read-pop" id="readPop" hidden></div>
-<div class="link-peek" id="linkPeek" aria-hidden="true"><div class="lp-host"></div><div class="lp-url"></div></div>
+<div class="link-peek" id="linkPeek" aria-hidden="true"><button type="button" class="lp-copy">复制</button><div class="lp-host"></div><div class="lp-url"></div></div>
 <div class="lightbox" id="lb">
   <button class="lb-close" id="lbClose" title="关闭 (Esc)" aria-label="关闭">✕</button>
   <button class="lb-nav lb-prev" id="lbPrev" title="上一张 (←)" aria-label="上一张">
@@ -3407,7 +3414,7 @@
   }
   function linkTag(href, label) {
     var info = linkInfo(href, label);
-    return '<a href="' + linkHref(info) + '" target="_blank" rel="noopener"' +
+    return '<a href="' + linkHref(info) + '" target="_blank" rel="noopener" draggable="false"' +
       ' data-xm-u="' + info.raw + '" data-xm-k="' + info.kind + '">' + label + '</a>';
   }
 
@@ -12903,6 +12910,7 @@
     var peek = $('linkPeek');
     var peekHost = peek.querySelector('.lp-host');
     var peekUrl = peek.querySelector('.lp-url');
+    var peekCopy = peek.querySelector('.lp-copy');
     var peekTimer = null, peekA = null;
 
     function realHost(raw) {
@@ -12928,6 +12936,8 @@
       if (peekTimer) clearTimeout(peekTimer);
       peekA = a;
       var raw = a.getAttribute('data-xm-u') || a.href;
+      peekCopy.setAttribute('data-url', raw);
+      peekCopy.textContent = '复制';
       var host = realHost(raw);
       peekHost.textContent = host || raw;
       peekUrl.textContent = raw;
@@ -12950,6 +12960,11 @@
       peek.style.top = y + 'px';
     }
     document.addEventListener('mouseover', function (e) {
+      // 鼠标移进提示卡（含复制按钮）时保持显示，别把按钮点没了
+      if (e.target.closest && e.target.closest('#linkPeek')) {
+        if (peekTimer) { clearTimeout(peekTimer); peekTimer = null; }
+        return;
+      }
       var a = e.target.closest && e.target.closest('a[data-xm-u]');
       if (a) { if (a !== peekA) showPeek(a); return; }
       if (peekA) hidePeek();
@@ -12958,10 +12973,19 @@
       var a = e.target.closest && e.target.closest('a[data-xm-u]');
       if (a && a === peekA) {
         var to = e.relatedTarget;
+        if (to && to.closest && to.closest('#linkPeek')) return;
         if (!to || !to.closest || to.closest('a[data-xm-u]') !== a) {
           peekTimer = setTimeout(hidePeek, 100);
         }
       }
+    });
+    peekCopy.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var raw = peekCopy.getAttribute('data-url') || '';
+      if (!raw) return;
+      copyText(raw, '已复制链接');
+      peekCopy.textContent = '已复制';
+      setTimeout(function () { peekCopy.textContent = '复制'; }, 900);
     });
     window.addEventListener('scroll', hidePeek, { passive: true });
     window.addEventListener('blur', hidePeek);
