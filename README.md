@@ -1,5 +1,7 @@
 # XiaoMao 互传
 
+> **语言 / Language：** 中文 · [English](README_EN.md)
+
 ![XM 互传 · 概览与界面](docs/xm-intro-1-overview.png)
 
 ![XM 互传 · 功能](docs/xm-intro-2-features.png)
