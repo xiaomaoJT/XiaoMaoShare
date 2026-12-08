@@ -417,7 +417,15 @@ function buildMessagesMd(chosen) {
     if (it.editCount) lines.push(`- 编辑：${it.editCount} 次（最近 ${fmtWhen(it.editedAt)}）`);
     lines.push('');
     const body = textOf(it.parts);
-    lines.push(body || '（此条无正文文字）', '');
+    if (body) {
+      lines.push(body, '');
+    } else {
+      // 图片/文件消息没有正文：把附件文件名列出来，别只丢一句「无正文文字」
+      const names = (it.parts || [])
+        .filter((p) => (p.kind === 'image' || p.kind === 'file') && (p.name || p.file))
+        .map((p) => p.name || p.file);
+      lines.push(names.length ? '附件：' + names.map((n) => `\`${n}\``).join('、') : '（此条无正文文字）', '');
+    }
     (it.notes || []).forEach((n, ni) => {
       lines.push(`> **补充说明 ${ni + 1}** — ${nameOfCid(n.by) || '未知'} · ${fmtWhen(n.at)}`);
       const nt = textOf(n.parts);
@@ -427,8 +435,10 @@ function buildMessagesMd(chosen) {
     (it.history || []).forEach((h, hi) => {
       const old = textOf(h.parts);
       if (!old) return;
-      lines.push(`<details><summary>编辑记录 ${hi + 1} · ${fmtWhen(h.at)}</summary>`, '');
-      lines.push(old, '', '</details>', '');
+      // 用纯 Markdown 引用块，别用 <details>/<summary>：不少 md 阅读器不渲染内嵌 HTML，会把标签显示成字面文本
+      lines.push(`> **编辑记录 ${hi + 1}** — ${fmtWhen(h.at)}（历史版本）`);
+      old.split('\n').forEach((ln) => lines.push('> ' + ln));
+      lines.push('');
     });
     lines.push('---', '');
   });
