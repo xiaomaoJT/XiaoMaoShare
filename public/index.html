@@ -1529,9 +1529,9 @@
   .acc-pick.on .acc-pick-tick{opacity:1}
   .acc-pick-tick svg{width:15px;height:15px;display:block}
   .role-chip{
-    font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;flex:none;letter-spacing:.2px;
+    font-size:10px;font-weight:700;line-height:1;padding:3px 6px;border-radius:6px;flex:none;letter-spacing:.2px;
     background:var(--card-2);color:var(--sub);border:1px solid var(--line);
-    vertical-align:middle;  /* 名字行 overflow:hidden，按基线对齐会把 chip 下边框裁掉一条线 */
+    /* line-height:1 让文字 ink 在色块里真正上下居中（1.55 会偏上 ~0.75px） */
   }
   .role-chip.owner{color:var(--brand);background:rgba(232,86,47,.12);border-color:rgba(232,86,47,.3)}
   .role-chip.admin{color:var(--accent);background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.28)}
