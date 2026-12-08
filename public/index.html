@@ -1531,6 +1531,7 @@
   .role-chip{
     font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;flex:none;letter-spacing:.2px;
     background:var(--card-2);color:var(--sub);border:1px solid var(--line);
+    vertical-align:middle;  /* 名字行 overflow:hidden，按基线对齐会把 chip 下边框裁掉一条线 */
   }
   .role-chip.owner{color:var(--brand);background:rgba(232,86,47,.12);border-color:rgba(232,86,47,.3)}
   .role-chip.admin{color:var(--accent);background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.28)}
@@ -6276,6 +6277,12 @@
     $('selCount').textContent = n ? ('已选 ' + n + ' 项') : '点卡片多选，可下载或删除';
     $('selDl').disabled = !n;
     $('selDel').disabled = !n;
+    // 全选按钮跟着当前状态走：全选齐了就变成「取消全选」，再点一次全部取消
+    var vis = visibleItems();
+    var allOn = vis.length > 0 && vis.every(function (it) { return state.picked.has(it.id); });
+    var allBtn = $('selAll');
+    allBtn.textContent = allOn ? '取消全选' : '全选';
+    allBtn.title = allOn ? '取消选中所有可见项' : '选中所有可见项';
   }
   async function downloadZip() {
     var ids = [];
@@ -6285,11 +6292,11 @@
     try {
       // 先探一下能不能打包，别让用户下载到一个写着错误信息的 zip
       var info = await api('/api/zip' + qs + '&probe=1');
-      if (!info.count) return toast('选中的内容里没有文件');
+      if (!info.count) return toast('选中的内容里没有可下载的内容');
       if (info.tooBig) {
         return toast('选中的内容有 ' + Math.round(info.size / 1048576) + ' MB，太大了，请分批下载');
       }
-      toast('正在打包 ' + info.count + ' 个文件…');
+      toast('正在打包 ' + info.count + ' 项内容（含文字汇总）…');
       var a = document.createElement('a');
       a.href = '/api/zip' + qs;
       a.download = '';
@@ -12432,7 +12439,12 @@
   selBtn.addEventListener('click', function () { setPickMode(!state.pickMode); });
   $('selExit').addEventListener('click', function () { setPickMode(false); });
   $('selAll').addEventListener('click', function () {
-    visibleItems().forEach(function (it) { state.picked.add(it.id); });
+    var vis = visibleItems();
+    var allOn = vis.length > 0 && vis.every(function (it) { return state.picked.has(it.id); });
+    vis.forEach(function (it) {
+      if (allOn) state.picked.delete(it.id);
+      else state.picked.add(it.id);
+    });
     render();
     updateSelBar();
   });

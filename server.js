@@ -386,7 +386,56 @@ async function crcOfFile(abs) {
   return crc >>> 0;
 }
 
-/** 边算边写，不把整个包憋在内存里（几个 G 的视频也能打包） */
+/** 人读的时间戳，用于文字汇总 md 里标发送 / 补充 / 编辑时间 */
+function fmtWhen(ms) {
+  const d = new Date(Number(ms) || Date.now());
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/**
+ * 选中消息里的文字汇总成一份 md：正文 + 补充说明（含说明人 / 时间）+ 编辑记录 +
+ * 发送人 / 时间 / 可见范围 / 置顶这些元信息。附件本身照旧单独进 zip，这里只写文字。
+ */
+function buildMessagesMd(chosen) {
+  const textOf = (parts) => (parts || []).filter((p) => p.kind === 'text' && p.text)
+    .map((p) => String(p.text)).join('\n');
+  const lines = [
+    '# 文字消息汇总',
+    '',
+    `> 导出时间：${fmtWhen(Date.now())}　共 ${chosen.length} 条消息`,
+    '> 附件（图片 / 文件）另存于本压缩包，按消息顺序排列。',
+    '',
+  ];
+  chosen.forEach((it, i) => {
+    const who = it.from || nameOfCid(it.owner) || '未知';
+    lines.push(`## ${i + 1}. ${who} · ${fmtWhen(it.time)}`);
+    if ((it.to || []).length) {
+      lines.push(`- 可见范围：仅 ${it.toName || it.to.map(nameOfCid).join('、')}`);
+    }
+    if (it.pinned) lines.push('- 状态：已置顶');
+    if (it.editCount) lines.push(`- 编辑：${it.editCount} 次（最近 ${fmtWhen(it.editedAt)}）`);
+    lines.push('');
+    const body = textOf(it.parts);
+    lines.push(body || '（此条无正文文字）', '');
+    (it.notes || []).forEach((n, ni) => {
+      lines.push(`> **补充说明 ${ni + 1}** — ${nameOfCid(n.by) || '未知'} · ${fmtWhen(n.at)}`);
+      const nt = textOf(n.parts);
+      if (nt) nt.split('\n').forEach((ln) => lines.push('> ' + ln));
+      lines.push('');
+    });
+    (it.history || []).forEach((h, hi) => {
+      const old = textOf(h.parts);
+      if (!old) return;
+      lines.push(`<details><summary>编辑记录 ${hi + 1} · ${fmtWhen(h.at)}</summary>`, '');
+      lines.push(old, '', '</details>', '');
+    });
+    lines.push('---', '');
+  });
+  return Buffer.from(lines.join('\n'), 'utf8');
+}
+
+/** 边算边写，不把整个包憋在内存里（几个 G 的视频也能打包）；f.data 用于内存条目（md 汇总） */
 async function streamZip(res, files) {
   const write = (buf) => new Promise((resolve) => {
     if (res.write(buf)) resolve();
@@ -404,7 +453,7 @@ async function streamZip(res, files) {
 
   for (const f of files) {
     const nameBuf = Buffer.from(f.name, 'utf8');
-    const crc = await crcOfFile(f.abs);
+    const crc = f.data ? (crc32Update(0, f.data) >>> 0) : await crcOfFile(f.abs);
     const { time, date } = dosStamp(f.time);
 
     const lh = Buffer.alloc(30);
@@ -421,7 +470,8 @@ async function streamZip(res, files) {
     lh.writeUInt16LE(0, 28);
     await write(lh);
     await write(nameBuf);
-    await pipe(f.abs);
+    if (f.data) await write(f.data);
+    else await pipe(f.abs);
 
     central.push({ nameBuf, crc, size: f.size, time, date, offset });
     offset += 30 + nameBuf.length + f.size;
@@ -2720,8 +2770,9 @@ const onRequest = (req, res) => {
   }
 
   // 主设备生成二维码（其他设备扫码直接打开）
+  // 已连接他人主机的客户端也会弹这个码（给自己手机扫），不该要求管理权限：
+  // 上面准入闸门已按 IP 认过授权，二维码本身只是当前访问地址的码，没有敏感信息。
   if (method === 'GET' && pathname === '/api/qr') {
-    if (!manage) return json(res, 403, { error: '没有管理权限' });
     const list = lanAddresses();
     const pick = String(url.searchParams.get('ip') || '') || (list[0] && list[0].address);
     if (!pick) {
@@ -2812,6 +2863,7 @@ const onRequest = (req, res) => {
 
     // 两种取法：fids=按指定文件（文件夹一键下载，只打这一个夹）；否则沿用 ids=整条消息
     let targets = [];
+    let chosen = [];
     if (fids.length) {
       for (const fid of fids) {
         const hit = fileIndex.get(fid);
@@ -2820,7 +2872,7 @@ const onRequest = (req, res) => {
         }
       }
     } else {
-      const chosen = visible.filter((it) => ids.indexOf(it.id) !== -1);
+      chosen = visible.filter((it) => ids.indexOf(it.id) !== -1);
       if (!chosen.length) return json(res, 404, { error: '没有可打包的内容' });
       for (const it of chosen) for (const p of it.parts || []) targets.push({ it, p });
     }
@@ -2845,6 +2897,13 @@ const onRequest = (req, res) => {
         : (dot > 0 ? raw.slice(0, dot) + ' (' + n + ')' + raw.slice(dot) : raw + ' (' + n + ')');
       total += st.size;
       files.push({ abs, name, size: st.size, time: it.time });
+    }
+    // 文字消息不再被静默丢掉：正文 + 补充说明 + 发送人 / 时间等汇总成一份 md 放进包里。
+    // 只有按整条消息打包（ids）才生成；文件夹下载（fids）只取该夹的附件，不掺别的文字。
+    if (!fids.length && chosen.length) {
+      const md = buildMessagesMd(chosen);
+      files.push({ name: safeZipName('文字消息汇总.md'), size: md.length, time: Date.now(), data: md });
+      total += md.length;
     }
     if (!files.length) return json(res, 404, { error: '选中的内容里没有文件（纯文字不用打包）' });
     // probe=1：只问「能不能打、多大」，不真的打包——前端用它提前把错误挑出来
