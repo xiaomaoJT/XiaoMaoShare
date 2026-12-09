@@ -6759,6 +6759,107 @@
     });
   }
 
+  /* ---------------------------------------------------------------
+     以下三组是「别人在别处改了某条消息的一个轻量字段」的增量同步。
+     它们不改变卡片顺序，所以不能（也不该）走 render() 重画：
+     - 重画会丢掉正在输入的补充说明、折叠态和滚动位置；
+     - 只更新那一张卡片上对应的小标记，跟 detectEdits / detectNotes 同构。
+     poll 的短路分支和 render() 之后都要调用：
+     前者覆盖「没有新消息」，后者覆盖「状态变化的同时来了新消息」。
+     --------------------------------------------------------------- */
+
+  /** 按当前 keep / keepDays 重算一条卡片的清理倒计时胶囊（不重建卡片） */
+  function refreshDelWarn(id) {
+    var el = nodes.get(id);
+    if (!el) return;
+    var it = null;
+    for (var i = 0; i < allItems.length; i++) if (allItems[i].id === id) { it = allItems[i]; break; }
+    if (!it) return;
+    var meta = el.querySelector('.meta');
+    var old = el.querySelector('.delwarn');
+    var dw = delWarnInfo(it);
+    if (!dw) { if (old) old.remove(); return; }
+    var node = old;
+    if (!node) {
+      node = document.createElement('span');
+      node.className = 'delwarn';
+      node.title = '超过主机设定的保留天数会被服务端自动清理；点旁边的书签可永久保留这条消息';
+      var acts = el.querySelector('.acts');
+      if (meta && acts) meta.insertBefore(node, acts);
+      else if (meta) meta.appendChild(node);
+    }
+    node.dataset.exp = dw.exp;
+    node.textContent = fmtLeft(dw.left) + '后自动清理';
+  }
+
+  // 别人保留 / 取消保留：只更新书签按钮，同时把卡片缓存的 it 换成轮询拿到的新对象。
+  // 后者很关键：makeCard 时按钮闭包 capturing 的是旧 it，不换的话用户看到按钮亮了，
+  // 再点一下却按旧的 keep 值发请求，取消保留会失效。
+  var lastKeeps = {};
+  function detectKeeps() {
+    allItems.forEach(function (it) {
+      var key = it.id;
+      var v = it.keep ? 1 : 0;
+      if (lastKeeps[key] !== undefined && lastKeeps[key] !== v) {
+        var el = nodes.get(it.id);
+        if (el) {
+          var btn = el.querySelector('.keepbtn');
+          if (btn) {
+            btn.classList.toggle('on', !!v);
+            btn.setAttribute('aria-pressed', v ? 'true' : 'false');
+            btn.title = v ? '已保留：不会被自动清理（点一下取消）' : '保留这条消息，不让自动清理删掉';
+          }
+          el._it = it;
+          refreshDelWarn(it.id);   // 保留后倒计时该消失
+        }
+      }
+      lastKeeps[key] = v;
+    });
+  }
+
+  // 别人读了消息：复用已有的 updateReadBadge，只需检测 readBy 变化
+  var lastReads = {};
+  function detectReads() {
+    allItems.forEach(function (it) {
+      var key = it.id;
+      var v = (it.readBy || []).slice().sort().join(',');
+      if (lastReads[key] !== undefined && lastReads[key] !== v) updateReadBadge(it.id);
+      lastReads[key] = v;
+    });
+  }
+
+  // 别人把消息转发到 TG：增量挂 / 摘 TG 标记，不重建整张卡片
+  var lastTg = {};
+  function detectTg() {
+    allItems.forEach(function (it) {
+      var key = it.id;
+      var v = it.tgAt ? 1 : 0;
+      if (lastTg[key] !== undefined && lastTg[key] !== v) updateTgBadge(it.id);
+      lastTg[key] = v;
+    });
+  }
+  function updateTgBadge(id) {
+    var el = nodes.get(id);
+    if (!el) return;
+    var it = null;
+    for (var i = 0; i < allItems.length; i++) if (allItems[i].id === id) { it = allItems[i]; break; }
+    if (!it) return;
+    el.dataset.tg = it.tgAt ? '1' : '';
+    var old = el.querySelector('.tg-tag');
+    if (old) old.remove();
+    if (!it.tgAt) return;
+    var t = document.createElement('span');
+    t.className = 'tg-tag';
+    t.textContent = 'TG';
+    t.title = '已同步到 Telegram';
+    var meta = el.querySelector('.meta');
+    if (!meta) return;
+    // makeCard 里 TG 标签排在「指定可见」之后、已读胶囊之前
+    var anchor = el.querySelector('.read-pill') || el.querySelector('.pin-group');
+    if (anchor) meta.insertBefore(t, anchor);
+    else meta.appendChild(t);
+  }
+
   function summarizeParts(parts) {
     return (parts || []).filter(function (p) { return p.kind === 'text'; }).map(function (p) { return p.text || ''; }).join('\n');
   }
@@ -7524,6 +7625,11 @@
     });
   }
 
+  // 轮询里统一走这一组增量检测：sig 短路时和 render() 之后各调一次
+  function syncCardFlags() {
+    detectEdits(); detectNotes(); detectKeeps(); detectReads(); detectTg();
+  }
+
   function copyText(t, okMsg) {
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(t).then(function () { toast(okMsg || '已复制'); }, function () { legacyCopy(t, okMsg); });
@@ -7706,8 +7812,13 @@
   }
 
   /* 保留 / 取消保留：被保留的消息连同它的补充说明都不再参与自动清理 */
-  function toggleKeep(it, btn) {
+  function toggleKeep(oldIt, btn) {
     if (btn && btn.disabled) return;
+    // 轮询会整体替换 allItems，卡片按钮闭包里的 it 可能是旧对象。
+    // 一律按 id 取当前记录再操作，避免「看到已保留、点一下却发成保留」。
+    var it = null;
+    for (var i = 0; i < allItems.length; i++) if (allItems[i].id === oldIt.id) { it = allItems[i]; break; }
+    if (!it) return;
     var want = !it.keep;
     if (btn) btn.disabled = true;
     api('/api/item/keep', {
@@ -7716,15 +7827,14 @@
       body: JSON.stringify({ cid: state.cid, id: it.id, keep: want })
     }).then(function (d) {
       it.keep = !!d.keep;
-      // allItems 里是同一条记录，顺手同步，免得下次轮询按 id 比对时把状态抹掉
-      for (var i = 0; i < allItems.length; i++) {
-        if (allItems[i].id === it.id) allItems[i].keep = it.keep;
-      }
+      var card = btn && btn.closest ? btn.closest('.card') : null;
+      if (card) card._it = it;      // 卡片缓存也换到新对象，别的按钮不会再拿旧值
       if (btn) {
         btn.classList.toggle('on', it.keep);
         btn.setAttribute('aria-pressed', it.keep ? 'true' : 'false');
         btn.title = it.keep ? '已保留：不会被自动清理（点一下取消）' : '保留这条消息，不让自动清理删掉';
       }
+      refreshDelWarn(it.id);
       toast(it.keep ? '已保留，不会被自动清理' : '已取消保留');
     }).catch(function (e) {
       toast(e.message || '操作失败');
@@ -8610,15 +8720,16 @@
       noticeIncoming(allItems);
       // sig 带上 id 顺序与置顶状态：别人置顶/取消时顺序或标记变了，才会重画
       var sig = allItems.map(function (x) { return x.id + (x.pinned ? 'p' : ''); }).join(',');
-      if (!force && sig === lastSig) { detectEdits(); detectNotes(); tickTimes(); return; }
+      // 保留 / 已读 / TG 标记改的是卡片上的小标记，不改变顺序，
+      // 所以 sig 不变时也要增量检测；render() 之后同样要补一次（卡片是按 id 缓存复用的）
+      if (!force && sig === lastSig) { syncCardFlags(); tickTimes(); return; }
       lastSig = sig;
       refreshSenders();
       refreshDates();
       render();
       // 已有卡片的「编辑 / 补充」是增量刷新的，这里补一次，
       // 否则自己刚发的补充要等下次轮询才出现
-      detectEdits();
-      detectNotes();
+      syncCardFlags();
     }).catch(function (e) {
       if (e && e.message === 'unauthorized') return;
       markOffline();
@@ -8711,7 +8822,15 @@
     if (typeof d.canConfig === 'boolean') state.canConfig = d.canConfig;
     if (typeof d.pending === 'number') state.pending = d.pending;
     applyAccount(d);
-    if (d.settings) state.settings = d.settings;
+    if (d.settings) {
+      var setSig = JSON.stringify(d.settings);
+      if (setSig !== state._setSig) {
+        state._setSig = setSig;
+        state.settings = d.settings;
+        // 主控改了保留天数：清理倒计时要跟着出现 / 消失，不用等卡片重画
+        nodes.forEach(function (el, id) { refreshDelWarn(id); });
+      }
+    }
     if (d.caps) state.caps = d.caps;
     if (d.limits) state.limits = d.limits;
     if (d.tg) state.tg = d.tg;
