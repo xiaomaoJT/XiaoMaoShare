@@ -427,7 +427,7 @@ function buildMessagesMd(chosen) {
       lines.push(names.length ? '附件：' + names.map((n) => `\`${n}\``).join('、') : '（此条无正文文字）', '');
     }
     (it.notes || []).forEach((n, ni) => {
-      lines.push(`> **补充说明 ${ni + 1}** — ${nameOfCid(n.by) || '未知'} · ${fmtWhen(n.at)}`);
+      lines.push(`> **补充说明 ${ni + 1}** — ${n.byName || nameOfCid(n.by) || '未知'} · ${fmtWhen(n.at)}`);
       const nt = textOf(n.parts);
       if (nt) nt.split('\n').forEach((ln) => lines.push('> ' + ln));
       lines.push('');
@@ -2385,6 +2385,13 @@ const onRequest = (req, res) => {
       const it = items[idx];
       const cidNote = cidOf(req, body.cid);
       if (!cidNote) return json(res, 403, { error: '未授权的设备' });
+      /*
+       * 补充以前只存 by=cid，作者名靠各端自己解析；作者不在线 / 设备清单没拉到时
+       * 就退化成 cid 后 4 位（如 ozuaqsturvra → rvra）。原消息本来就有 from 名字
+       * 快照，这里给补充也存一份，保证任何端看到的都是补充当时的展示名。
+       */
+      const noteClient = touchClient(req, cidNote, req.headers['user-agent']);
+      const noteByName = displayName(noteClient) || nameOfCid(cidNote);
 
       // 兼容只传 text 的老调用；新调用传 parts（文字段 + 附件段）
       const wanted = Array.isArray(body.parts) && body.parts.length
@@ -2424,6 +2431,7 @@ const onRequest = (req, res) => {
       const note = {
         id: newId(),
         by: cidNote,
+        byName: noteByName,
         at: Date.now(),
         parts,
         // 纯文本丢一份，方便老客户端与搜索
@@ -3419,7 +3427,7 @@ const onRequest = (req, res) => {
                 : (note.text ? [{ kind: 'text', text: note.text }] : []);
               qtext = nparts.filter((p) => p.kind === 'text').map((p) => p.text || '').join('\n');
               qBy = note.by || qItem.owner;
-              qByName = nameOfCid(qBy) || qItem.from;
+              qByName = note.byName || nameOfCid(qBy) || qItem.from;
             } else {
               qtext = (qItem.parts || []).filter((p) => p.kind === 'text').map((p) => p.text || '').join('\n');
             }

@@ -5016,6 +5016,14 @@
     return cid.slice(-4);
   }
 
+  // 补充作者名：优先用落库时的名字快照；老数据若补充人就是消息主人，直接复用父消息的 from 快照
+  function noteAuthor(it, n) {
+    if (!n) return '';
+    if (n.byName) return n.byName;
+    if (it && n.by && n.by === it.owner && it.from) return it.from;
+    return nameOfCidLocal(n.by) || (n.by ? '设备' + String(n.by).slice(-4) : '');
+  }
+
   // 拉取已授权设备清单（节流，约每 15s 一次），供发送/改可见范围选接收人
   function loadDevicesLite() {
     api('/api/devices-lite').then(function (d) {
@@ -7065,7 +7073,7 @@
   /** 引用某一条「补充」：挂到输入区，下一条发出时带引用卡（服务端按 note 下标回填作者） */
   function startQuoteNote(it, n, snip) {
     var idx = (it.notes || []).indexOf(n);
-    var nm = nameOfCidLocal(n.by) || ('设备' + String(n.by || '').slice(-4));
+    var nm = noteAuthor(it, n);
     pendingQuote = {
       id: it.id,
       note: idx >= 0 ? idx : undefined,
@@ -7114,7 +7122,7 @@
 
   function noteRow(el, it, n) {
     var parts = notePartsOf(n);
-    var nm = nameOfCidLocal(n.by) || ('设备' + String(n.by || '').slice(-4));
+    var nm = noteAuthor(it, n);
     var row = document.createElement('div');
     row.className = 'note-row';
 
@@ -7128,7 +7136,7 @@
     var meta = document.createElement('div');
     meta.className = 'note-meta';
     meta.innerHTML = '<span class="note-name">' + esc(nm) + '</span>' +
-      '<span class="note-time">' + esc(fmtTime(n.at)) + '</span>';
+      '<span class="note-time" data-ts="' + Number(n.at || 0) + '">' + esc(fmtTime(n.at)) + '</span>';
 
     main.appendChild(meta);
     var del = null;
@@ -8481,7 +8489,7 @@
     fresh.forEach(maybeClamp);
     updateExpandHints();
 
-    feed.querySelectorAll('.meta > span[data-ts]').forEach(function (s) {
+    feed.querySelectorAll('.meta > span[data-ts], .note-meta > span.note-time[data-ts]').forEach(function (s) {
       s.textContent = fmtTime(Number(s.dataset.ts));
     });
 
@@ -8856,7 +8864,7 @@
   }
 
   function tickTimes() {
-    feed.querySelectorAll('.meta > span[data-ts]').forEach(function (s) {
+    feed.querySelectorAll('.meta > span[data-ts], .note-meta > span.note-time[data-ts]').forEach(function (s) {
       s.textContent = fmtTime(Number(s.dataset.ts));
     });
     // 删除倒计时跟着走：到期就把胶囊摘掉（消息本体由服务端下次清理时移除）
