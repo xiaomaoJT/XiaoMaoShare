@@ -2492,6 +2492,14 @@ const onRequest = (req, res) => {
       if (idx === -1) return json(res, 404, { error: '消息不存在' });
       const it = items[idx];
       if (cid) {
+        // 与 /api/list 同一套可见性：私聊内容只有收发双方能看。
+        // 否则任意已授权设备拿个 id 就能给别人的私聊消息记一笔已读，属于越权。
+        // 用 touchClient（和 /api/list 同源）而不是 clients.get：设备没先拉过列表时也有记录，
+        // 且带 acc，samePerson 才能按「同一个账户的多台设备」算同一个人。
+        const me = touchClient(req, cid, '');
+        const to = it.to || [];
+        const canSee = to.length === 0 || to.some((x) => samePerson(me.cid, x)) || samePerson(me.cid, it.owner);
+        if (!canSee) return json(res, 403, { error: '无权访问这条消息' });
         if (!Array.isArray(it.readBy)) it.readBy = [];
         if (!it.readBy.includes(cid)) {
           it.readBy.push(cid);
@@ -2924,10 +2932,22 @@ const onRequest = (req, res) => {
       total += md.length;
     }
     if (!files.length) return json(res, 404, { error: '选中的内容里没有文件（纯文字不用打包）' });
-    // probe=1：只问「能不能打、多大」，不真的打包——前端用它提前把错误挑出来
+    // probe=1：只问「能不能打、多大」，不真的打包——前端用它提前把错误挑出来。
+    // 同时回传真正会进包的文件所属消息 id（私聊 / 无实体文件的会被前面的过滤挡掉），
+    // 前端据此精确标已读，不用把勾中的 id 一股脑都算上。
     if (url.searchParams.get('probe') === '1') {
+      const packedIds = [];
+      for (const t of targets) {
+        const abs = path.join(FILES_DIR, t.p.file || '');
+        if (!t.p.file) continue;
+        try { fs.statSync(abs); } catch { continue; }
+        if (packedIds.indexOf(t.it.id) === -1) packedIds.push(t.it.id);
+      }
+      // 正文汇总成 md 也算打包成功，整条 chosen 都要计入（含纯文字消息）
+      for (const it of chosen) if (packedIds.indexOf(it.id) === -1) packedIds.push(it.id);
       return json(res, 200, {
         ok: true, count: files.length, size: total, tooBig: total > ZIP_MAX_TOTAL,
+        ids: packedIds,
       });
     }
     if (total > ZIP_MAX_TOTAL) {

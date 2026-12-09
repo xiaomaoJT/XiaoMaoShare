@@ -5841,7 +5841,10 @@
     }
   }
 
-  function openFilePreview(p) {
+  function openFilePreview(p, srcId) {
+    // 正文里的文件链接没有 it，只有所属消息 id；按 id 补标已读，覆盖面板内「下载」。
+    // 文件行预览本来已标过，这里按 id 再调一次会被会话去重挡掉，不会重复上报。
+    if (srcId) markReadById(srcId);
     var kind = filePreviewKind(p);
     if (kind === 'browser') {
       window.open('/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid), '_blank');
@@ -5961,7 +5964,7 @@
       pvbtn.innerHTML = IVIS;
       pvbtn.title = pkind === 'text' ? '预览：在线查看内容' : '预览：用浏览器打开';
       pvbtn.setAttribute('aria-label', '预览 ' + nm);
-      pvbtn.onclick = function (e) { e.stopPropagation(); markRead(it); openFilePreview(p); };
+      pvbtn.onclick = function (e) { e.stopPropagation(); markRead(it); openFilePreview(p, it.id); };
       ops.appendChild(pvbtn);
     }
     // 打开位置：桌面壳才显示（浏览器里没有文件管理器通道）
@@ -6312,6 +6315,9 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
+      // 按实际打包成功的消息标已读（服务端 probe 回传 ids，私聊等不可见的会被它过滤掉）。
+      // 老服务端没回 ids 时退化为本次勾中的全部 id。
+      (info.ids || ids).forEach(markReadById);
       setPickMode(false);
     } catch (e) {
       toast(e.message || '打包失败');
@@ -6518,6 +6524,7 @@
       dl.title = '把这个文件夹打包成 zip 下载，保留目录结构';
       dl.onclick = function (e) {
         e.stopPropagation();
+        markRead(it);   // 文件夹一键下载，和单文件下载同口径
         downloadFolder(grp.map(function (p) { return p.fid; }), dir, bytes);
       };
       bar.appendChild(head);
@@ -7180,7 +7187,7 @@
         img.src = '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid);
         img.alt = p.name || '图片';
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
-        img.onclick = function () { openLbParts(parts, i); markRead(it); };
+        img.onclick = function () { openLbParts(parts, i, it.id); markRead(it); };
         grid.appendChild(img);
       });
       var cap = document.createElement('div');
@@ -7206,6 +7213,7 @@
       cbtn.onclick = function (e) {
         e.stopPropagation();
         copyText(ntextFlat, '已复制补充内容');
+        markRead(it);   // 和主卡「复制文字」同口径
       };
       acts.appendChild(cbtn);
     }
@@ -7784,8 +7792,49 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: it.id, cid: state.cid })
     }).then(function (d) {
-      if (d && typeof d.read === 'number') updateReadBadge(it.id);
+      if (d && typeof d.read === 'number') {
+        // 立刻把本机 cid 并入当前记录，别等下一次轮询才显示「N 已读」。
+        // 主控端 cid 为空时服务端不计入回执，本地也不该假装读过。
+        if (state.cid) {
+          for (var i = 0; i < allItems.length; i++) {
+            if (allItems[i].id !== it.id) continue;
+            if (!Array.isArray(allItems[i].readBy)) allItems[i].readBy = [];
+            if (allItems[i].readBy.indexOf(state.cid) === -1) allItems[i].readBy.push(state.cid);
+            break;
+          }
+        }
+        updateReadBadge(it.id);
+      }
     }).catch(function () { state.readReported.delete(it.id); });  // 失败下次还能补报
+  }
+  /** 只有消息 id 时（正文链接 / 灯箱 / 右键菜单）按 id 反查当前记录再标已读 */
+  function markReadById(id) {
+    if (!id) return;
+    for (var i = 0; i < allItems.length; i++) if (allItems[i].id === id) { markRead(allItems[i]); return; }
+  }
+  // 桌面壳右键「复制图片」：主进程复制成功后回推图片地址，这里按 srcURL 找所属消息。
+  // 采用「按 id 精确反查」——灯箱里的图片 src 带 fid，正文卡片里的缩略图也有 fid，
+  // 统一用图片元素反查所在 .card 的 data-id 最稳，不依赖 allItems 的部件顺序。
+  if (window.xmDesktop && window.xmDesktop.onImageCopied) {
+    window.xmDesktop.onImageCopied(function (srcURL) {
+      if (!srcURL) return;
+      var fid = String(srcURL).match(/\/f\/([A-Za-z0-9_-]+)/);
+      var done = false;
+      if (fid) {
+        var imgs = document.querySelectorAll('.card img[src]');
+        for (var i = 0; i < imgs.length; i++) {
+          if ((imgs[i].getAttribute('src') || '').indexOf('/f/' + fid[1]) === -1) continue;
+          var card = imgs[i].closest('.card');
+          if (card && card.dataset && card.dataset.id) {
+            markReadById(card.dataset.id);
+            done = true;
+            break;
+          }
+        }
+      }
+      // 灯箱里的图是绝对/代理地址，未必有 .card 缩略图；退回当前灯箱所属消息
+      if (!done && lbReadId) markReadById(lbReadId);
+    });
   }
   /** 把已读数同步到卡片上的小标签 */
   function updateReadBadge(id) {
@@ -12932,6 +12981,7 @@
   var lb = $('lb');
   var lbOvEntry = null;   // 弹层栈登记项
   var lbList = [];        // [{ src, name }]
+  var lbReadId = '';      // 当前灯箱图片所属消息 id：打开即按它标已读（含正文图片直链）
   var lbIndex = 0, lbMax = 1;
   var scale = 1, tx = 0, ty = 0;
   var MINZ = 0.5, MAXZ = 8;
@@ -12967,6 +13017,7 @@
     lbIndex = (i % lbMax + lbMax) % lbMax;
     var g = lbList[lbIndex];
     if (!g) return;
+    if (lbReadId) markReadById(lbReadId);   // 灯箱一打开就算读过（统一入口，覆盖复制/下载图片等后续操作）
     var img = lbImg();
     img.classList.remove('no-anim');
     img.style.transition = '';
@@ -12982,7 +13033,8 @@
       onRelease: function () { lbImg().removeAttribute('src'); }
     });
   }
-  function openLbParts(parts, index) {
+  function openLbParts(parts, index, srcId) {
+    lbReadId = srcId || '';
     lbList = (parts || []).filter(function (p) { return p.kind === 'image'; }).map(function (p) {
       return {
         src: '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid), name: p.name || '图片',
@@ -12994,12 +13046,12 @@
     showLb(index || 0);
   }
   function openLb(it, index) {
-    openLbParts((it && it.parts) || [], index);
+    openLbParts((it && it.parts) || [], index, (it && it.id) || '');
   }
   function closeLb() {
     lb.classList.remove('on', 'grab', 'grabbing');
     if (lbOvEntry) { Overlays.release(lbOvEntry); lbOvEntry = null; }
-    lbList = []; lbMax = 1; lbIndex = 0;
+    lbList = []; lbMax = 1; lbIndex = 0; lbReadId = '';
     pointers.clear(); lastPt = null; pinch = null; lbMoved = false;
   }
   function navLb(d) { if (lbMax > 1) showLb(lbIndex + d); }
@@ -13015,11 +13067,13 @@
   $('lbZoomOut').onclick = function () { var c = lbCenter(); zoomAt(scale / 1.4, c[0], c[1]); };
   $('lbCopy').onclick = async function () {
     var g = lbList[lbIndex]; if (!g) return;
+    if (lbReadId) markReadById(lbReadId);
     var ok = await copyImage(g.src);
     toast(ok ? '图片已复制，聊天窗口直接粘贴' : '当前环境不支持复制图片，请用「下载」');
   };
   $('lbDl').onclick = function () {
     var g = lbList[lbIndex]; if (!g) return;
+    if (lbReadId) markReadById(lbReadId);
     var a = document.createElement('a'); a.href = g.src; a.download = g.name || 'image';
     document.body.appendChild(a); a.click(); a.remove();
   };
@@ -13192,6 +13246,9 @@
       }
       var kind = a.getAttribute('data-xm-k');
       var raw = a.getAttribute('data-xm-u') || a.href;
+      // 链接所在的卡片即所属消息：点开预览 / 看图都算读过这条消息
+      var hostCard = a.closest ? a.closest('.card') : null;
+      var srcId = (hostCard && hostCard.dataset) ? hostCard.dataset.id : '';
       hidePeek();
       if (kind === 'file') {
         // /f/<fid>?cid=... —— 复用文件预览面板
@@ -13199,7 +13256,7 @@
         if (!m) return;
         e.preventDefault();
         var nm = a.textContent.trim() || m[1];
-        openFilePreview({ fid: m[1], name: nm, size: 0 });
+        openFilePreview({ fid: m[1], name: nm, size: 0 }, srcId);
         return;
       }
       if (kind === 'img') {
@@ -13207,6 +13264,7 @@
         var abs = /^https?:\/\//i.test(raw) ? raw : new URL(raw, location.href).href;
         lbList = [{ src: abs, name: a.textContent.trim() || '图片' }];
         lbMax = 1; lbIndex = 0;
+        lbReadId = srcId;
         showLb(0);
       }
     });

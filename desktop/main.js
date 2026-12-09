@@ -373,7 +373,11 @@ function attachContextMenu(win) {
       items.push(
         {
           label: '复制图片',
-          click: () => { try { wc.copyImageAt(params.x, params.y); } catch {} },
+          click: () => {
+            try { wc.copyImageAt(params.x, params.y); } catch {}
+            // 通知页面按 srcURL 反查所属消息补标已读（复制图片地址不算，发的是别的事件）
+            try { wc.send('desktop:image-copied', params.srcURL); } catch {}
+          },
         },
         {
           label: '复制图片地址',

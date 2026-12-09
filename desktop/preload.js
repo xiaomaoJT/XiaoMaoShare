@@ -7,7 +7,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-const listeners = { links: [], openConnect: [], startError: [], startAskLink: [], notice: [], winState: [] };
+const listeners = { links: [], openConnect: [], startError: [], startAskLink: [], notice: [], winState: [], imageCopied: [] };
 
 ipcRenderer.on('desktop:links', (_e, snap) => {
   listeners.links.forEach((fn) => { try { fn(snap); } catch { /* 页面自己的错 */ } });
@@ -35,6 +35,12 @@ ipcRenderer.on('desktop:notice', (_e, text) => {
 // Windows 无边框：主进程推最大化状态（双击/贴靠/Win+方向键页面收不到）
 ipcRenderer.on('desktop:win-state', (_e, st) => {
   listeners.winState.forEach((fn) => { try { fn(st); } catch { /* 同上 */ } });
+});
+
+// 右键「复制图片」由主进程执行（copyImageAt 页面够不到），成功后回推 srcURL，
+// 让页面按图片反查所属消息补标已读。「复制图片地址」不发这个事件。
+ipcRenderer.on('desktop:image-copied', (_e, srcURL) => {
+  listeners.imageCopied.forEach((fn) => { try { fn(srcURL); } catch { /* 同上 */ } });
 });
 
 contextBridge.exposeInMainWorld('xmDesktop', {
@@ -105,4 +111,5 @@ contextBridge.exposeInMainWorld('xmDesktop', {
   onStartError: (fn) => { if (typeof fn === 'function') listeners.startError.push(fn); },
   onStartAskLink: (fn) => { if (typeof fn === 'function') listeners.startAskLink.push(fn); },
   onNotice: (fn) => { if (typeof fn === 'function') listeners.notice.push(fn); },
+  onImageCopied: (fn) => { if (typeof fn === 'function') listeners.imageCopied.push(fn); },
 });
