@@ -41,6 +41,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 第三方解码库（libheif 等，体积大且按需加载）：始终走网络，不进缓存。
+  // 缓存优先会让库一旦更新就永远读到旧副本，也会把 2MB 的 wasm 长期占着缓存。
+  if (url.pathname.startsWith('/vendor/')) return;
+
   // 静态资源：缓存优先
   event.respondWith((async () => {
     const cached = await caches.match(req);

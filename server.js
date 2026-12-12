@@ -1766,7 +1766,7 @@ setInterval(() => {
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp', '.avif': 'image/avif',
-  '.heic': 'image/heic', '.ico': 'image/x-icon',
+  '.heic': 'image/heic', '.heif': 'image/heif', '.ico': 'image/x-icon',
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac',
   '.pdf': 'application/pdf',
@@ -1949,6 +1949,23 @@ const onRequest = (req, res) => {
   }
 
   // 静态资源（图标 / 品牌图 / 页面共用的小脚本）
+  // /vendor/ 子目录只放第三方解码库（目前 libheif），路径写死、不许上跳。
+  if (method === 'GET' && /^\/vendor\/[\w.-]+\.js$/i.test(pathname)) {
+    const filePath = path.join(PUBLIC_DIR, 'vendor', path.basename(pathname));
+    fs.readFile(filePath, (err, buf) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('Not Found');
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Content-Length': buf.length,
+        'Cache-Control': 'public, max-age=86400',
+      });
+      res.end(buf);
+    });
+    return;
+  }
   if (method === 'GET' && /^\/[\w.-]+\.(png|gif|jpe?g|svg|ico|webp|js|css)$/i.test(pathname)) {
     const filePath = path.join(PUBLIC_DIR, path.basename(pathname));
     fs.readFile(filePath, (err, buf) => {
@@ -3226,7 +3243,7 @@ const onRequest = (req, res) => {
   if (method === 'POST' && (pathname === '/api/upload' || pathname === '/api/file')) {
     const name = (url.searchParams.get('name') || 'file').slice(-180);
     const declaredType = url.searchParams.get('type') || '';
-    const isImage = /^image\//i.test(declaredType) || /\.(png|jpe?g|gif|webp|avif|bmp|svg|heic)$/i.test(name);
+    const isImage = /^image\//i.test(declaredType) || /\.(png|jpe?g|gif|webp|avif|bmp|svg|heic|heif)$/i.test(name);
     const cidHere = cidOf(req, url.searchParams.get('cid'));
 
     if (!canSendType(req, isImage ? 'image' : 'file', cidHere)) {

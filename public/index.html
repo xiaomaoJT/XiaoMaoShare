@@ -2100,6 +2100,8 @@
   .blk-tx::placeholder{color:var(--faint)}
   .blk-tx:disabled{cursor:not-allowed;opacity:.75}
   .blk-md{
+    /* 按内容收宽、左对齐，不再撑满整行；长文件名由 .blk-nm 省略号收住 */
+    align-self:flex-start;width:fit-content;max-width:100%;min-width:220px;
     display:flex;align-items:center;gap:9px;margin:3px 0;padding:6px 7px;border-radius:11px;
     background:var(--card-2);border:1px solid var(--line);
   }
@@ -2110,7 +2112,7 @@
     letter-spacing:.3px;text-transform:uppercase;
   }
   .blk-info{flex:1;min-width:0}
-  .blk-nm{font-size:calc(12.8px * var(--tfs));font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .blk-nm{max-width:320px;font-size:calc(12.8px * var(--tfs));font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .blk-sz{font-size:calc(11px * var(--tfs));color:var(--faint);margin-top:1px;font-variant-numeric:tabular-nums}
   .blk-pg{height:3px;border-radius:99px;background:var(--line-soft);overflow:hidden;margin-top:5px}
   .blk-pg i{display:block;height:100%;width:0;background:var(--accent);transition:width .18s}
@@ -2259,7 +2261,8 @@
   .card > .text-body + .text-body{margin-top:10px}
   .card > .shots + .text-body,.card > .shots + .file{margin-top:10px}
   .card > .file{margin-top:10px}
-  .img-broken{font-size:12px;color:var(--faint);padding:10px 2px}
+  .img-broken{font-size:12px;line-height:1.7;color:var(--faint);padding:14px 10px}
+  .thumb.img-broken-thumb{object-fit:contain;padding:6px;background:var(--line-soft)}
 
   /* ---- 信息流布局：默认 / 简略详情 / 双列交错 / 三列交错 ---- */
   /* 多图右上角的 +N：只在简略视图和瀑布流里出现，默认视图保持原样 */
@@ -3399,7 +3402,7 @@
      链接一律带 data-xm-u（原始 URL，已 esc 过，读属性时浏览器自动还原）和
      data-xm-k（file=站内 /f/、img=图片直链、web=其它）。点击与 hover 走 document
      事件委托，内容卡片是 innerHTML 动态生成的，逐个绑定会漏。 */
-  var LINK_IMG_RE = /\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i;
+  var LINK_IMG_RE = /\.(png|jpe?g|gif|webp|bmp|avif|svg|heic|heif)$/i;
   function linkInfo(href, label) {
     var raw = String(href || '').trim();
     var path = raw;
@@ -5134,6 +5137,92 @@
     var c = state.caps || {};
     return !!c[kind];
   }
+  /** 附件是否算图片：MIME 优先，type 为空时按扩展名兜底（HEIC/HEIF 常缺 MIME） */
+  function isImageFile(f) {
+    if (!f) return false;
+    if (/^image\//i.test(f.type || '')) return true;
+    return /\.(png|jpe?g|gif|webp|avif|bmp|svg|heic|heif)$/i.test(f.name || '');
+  }
+
+  /* -------- HEIC/HEIF 预览兜底 --------
+     Chrome / Electron(Chromium) 的 <img> 解不了 HEIC，Safari 原生支持。
+     图片拉不下来时，若文件名是 HEIC/HEIF，就用 libheif(wasm) 解码后转 JPEG 临时 URL 顶上。
+     库 2MB、按需加载且只加载一次；结果按 src 缓存，同一张图各处复用。原文件下载不受影响。 */
+  var HEIC_RE = /\.(heic|heif)$/i;
+  var heicLibPromise = null;
+  var heicCache = new Map();   // src -> Promise<blobURL|null>
+  function loadHeicLib() {
+    if (heicLibPromise) return heicLibPromise;
+    heicLibPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = '/vendor/libheif-bundle.js';
+      s.onload = function () {
+        try {
+          var make = window.libheif;
+          var lib = make();                       // bundle 暴露的是工厂函数，调用后才拿到 HeifDecoder
+          if (lib && typeof lib.then === 'function') lib.then(resolve, reject);
+          else resolve(lib);
+        } catch (e) { reject(e); }
+      };
+      s.onerror = function () { reject(new Error('解码组件加载失败')); };
+      document.head.appendChild(s);
+    });
+    return heicLibPromise;
+  }
+  function heicConvert(src, maxEdge) {
+    if (heicCache.has(src)) return heicCache.get(src);
+    var job = loadHeicLib().then(function (lib) {
+      return fetch(src).then(function (r) {
+        if (!r.ok) throw new Error('原图读取失败');
+        return r.arrayBuffer();
+      }).then(function (buf) {
+        var decoded = new lib.HeifDecoder().decode(buf);
+        if (!decoded || !decoded.length) throw new Error('HEIC 解码失败');
+        var im = decoded[0];
+        var w = im.get_width(), h = im.get_height();
+        // libheif 的 display 要求 buffer 与原图尺寸严格一致，不能传缩放后的尺寸，
+        // 否则它会按原尺寸写像素导致 offset out of bounds。这里先按原尺寸取 RGBA，
+        // 再用 canvas 二次缩放到目标长边后编码 JPEG（避免把 48MB 的 dataURL 塞进 DOM）。
+        var rgba = new Uint8ClampedArray(w * h * 4);
+        return new Promise(function (resolve, reject) {
+          im.display({ data: rgba, width: w, height: h }, function (out) {
+            try {
+              if (!out || !out.data) throw new Error('HEIC 像素读取失败');
+              var edge = maxEdge || 1440, scale = Math.min(1, edge / Math.max(w, h));
+              var tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
+              var big = document.createElement('canvas');
+              big.width = w; big.height = h;
+              big.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0);
+              var small = document.createElement('canvas');
+              small.width = tw; small.height = th;
+              var ctx = small.getContext('2d');
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(big, 0, 0, tw, th);
+              small.toBlob(function (blob) {
+                if (!blob) return reject(new Error('JPEG 编码失败'));
+                resolve(URL.createObjectURL(blob));
+              }, 'image/jpeg', 0.82);
+            } catch (e) { reject(e); }
+          });
+        });
+      });
+    });
+    // 失败不留在缓存里，下次还能重试
+    heicCache.set(src, job.catch(function (e) { heicCache.delete(src); throw e; }));
+    return heicCache.get(src);
+  }
+  /** 给图片挂 HEIC 兜底：仅当文件名是 HEIC/HEIF 且原图加载失败时才转码；onFail 保留原降级逻辑 */
+  function heicGuard(img, name, onFail, maxEdge) {
+    img.onerror = function () {
+      img.onerror = null;                         // 防转码后的图再出错导致死循环
+      if (!HEIC_RE.test(String(name || ''))) { if (onFail) onFail(); return; }
+      var src = img.getAttribute('src') || '';
+      heicConvert(src, maxEdge).then(function (url) {
+        if (img.isConnected) img.src = url;
+        else URL.revokeObjectURL(url);            // 图已被移除（切走/重绘），释放临时 URL
+      }).catch(function () { if (onFail) onFail(); });
+    };
+  }
   function canDelete(it) {
     return state.admin || (it.owner && it.owner === state.cid);
   }
@@ -5926,10 +6015,10 @@
       th.decoding = 'async';
       th.alt = nm;
       th.src = '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid);
-      th.onerror = function () {
+      heicGuard(th, nm, function () {
         fico.classList.remove('img');
         fico.textContent = tk.label;
-      };
+      });
       fico.appendChild(th);
     } else {
       fico.textContent = tk.label;
@@ -6463,18 +6552,21 @@
         img.alt = p.name || '图片';
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
         img.onclick = function () { openLb(it, imgParts.indexOf(p)); markRead(it); };
-        img.onerror = function () {
+        heicGuard(img, p.name, function () {
           img.remove();
           if (!grid.querySelector('img')) {
             grid.className = 'shots n1';
             var note = document.createElement('div');
             note.className = 'img-broken';
-            note.textContent = '图片无法显示（文件可能已损坏或不完整）';
+            // HEIC 在 Chrome/Electron 下是不支持预览，不一定是文件坏了（Safari 能直接看）
+            note.textContent = HEIC_RE.test(String(p.name || ''))
+              ? '当前浏览器不支持 HEIC 预览（可用 Safari 打开，或下载查看）'
+              : '图片无法显示（文件可能已损坏或不完整）';
             grid.appendChild(note);
             var sn = grid.querySelector('.shot-names');
             if (sn) sn.remove();
           }
-        };
+        });
         grid.appendChild(img);
       });
       if (run.length > 1) {
@@ -7188,6 +7280,7 @@
         img.alt = p.name || '图片';
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
         img.onclick = function () { openLbParts(parts, i, it.id); markRead(it); };
+        heicGuard(img, p.name, function () { img.classList.add('img-broken-thumb'); });
         grid.appendChild(img);
       });
       var cap = document.createElement('div');
@@ -7415,7 +7508,7 @@
     function addFiles(files, nameOf) {
       files.forEach(function (f, i) {
         if (!f || !f.size) { toast('空文件无法添加'); return; }
-        var isImg = /^image\//.test(f.type);
+        var isImg = isImageFile(f);
         if (isImg && !canSend('image')) { toast('主设备已关闭图片发送'); return; }
         if (!isImg && !canSend('file')) { toast('主设备已关闭文件发送'); return; }
 
@@ -7433,6 +7526,7 @@
           face.className = 'na-chip-thumb';
           face.alt = '';
           item.thumb = URL.createObjectURL(f);
+          heicGuard(face, nm, function () { face.classList.add('img-broken-thumb'); });
           face.src = item.thumb;
         } else {
           face = document.createElement('span');
@@ -9139,6 +9233,7 @@
     if (b.kind === 'image' && b.preview) {
       face = document.createElement('img');
       face.className = 'blk-thumb';
+      heicGuard(face, b.name, function () { face.classList.add('img-broken-thumb'); });
       face.src = b.preview;
       face.alt = b.name;
     } else {
@@ -9778,13 +9873,27 @@
       files = files.slice(0, MAX_ADD_FILES);
     }
 
-    // 附件插在「正在写的那一段」后面：那一段是空的就直接顶替它，
-    // 已经有内容就新起一段接着写，不会在中间留一块空白。
+    // 附件插到「正在写的那一段」的光标处：有内容时把这一段在光标处拆成前后两块，
+    // 附件落在中间，后半块接着写（例：「12|12」粘贴图片 → 「12」+ 图 +「12」）。
+    // 那一段是空的就直接顶替它；光标在末尾时拆出的后半为空，等价于追加到末尾。
     var anchor = textTarget();
     if (compose.indexOf(anchor) < 0) anchor = null;
     var anchorEmpty = !anchor || !anchor.el.value.trim();
     var base = anchor ? compose.indexOf(anchor) : compose.length;
     var at = anchorEmpty ? base : base + 1;
+
+    // 拆块：记下后半段文字，原块只留光标之前的部分。insertBlockAt 之后统一补回后半块。
+    var splitTail = null;
+    if (!anchorEmpty && anchor.type === 'text') {
+      var caret = anchor.el.selectionStart;
+      if (caret == null) caret = anchor.el.value.length;
+      caret = Math.max(0, Math.min(caret, anchor.el.value.length));
+      var whole = anchor.el.value;
+      splitTail = whole.slice(caret);
+      anchor.el.value = whole.slice(0, caret);
+      autoGrowEl(anchor.el);
+      at = base + 1;
+    }
 
     var added = 0, fb = null;
 
@@ -9792,7 +9901,7 @@
       // 文件夹模式：整夹一个块，子文件只做上传项，不各自插进 compose
       fb = { type: 'folder', name: folderName, files: [], size: 0, fid: '', el: null, refs: null };
       files.forEach(function (f, i) {
-        var isImg = /^image\//.test(f.type);
+        var isImg = isImageFile(f);
         if (isImg && !canSend('image')) { toast('主设备已关闭图片发送'); return; }
         if (!isImg && !canSend('file')) { toast('主设备已关闭文件发送'); return; }
         var nm = (typeof nameOf === 'function' ? nameOf(f, i) : '') || f.name ||
@@ -9814,7 +9923,7 @@
       paintFolder(fb);
     } else {
       files.forEach(function (f, i) {
-        var isImg = /^image\//.test(f.type);
+        var isImg = isImageFile(f);
         if (isImg && !canSend('image')) { toast('主设备已关闭图片发送'); return; }
         if (!isImg && !canSend('file')) { toast('主设备已关闭文件发送'); return; }
 
@@ -9845,8 +9954,11 @@
       if (anchor && anchor.el) anchor.el.focus();
     } else {
       var nb = newTextBlock();
+      if (splitTail !== null) nb.el.value = splitTail;  // 光标之后的文字原样带到后半块
       insertBlockAt(nb, at + added);
+      autoGrowEl(nb.el);
       nb.el.focus();
+      nb.el.selectionStart = nb.el.selectionEnd = 0;    // 焦点落在后半块开头，紧接附件继续写
     }
 
     refreshPlaceholders();
@@ -12964,17 +13076,17 @@
   // 粘贴（文件级别的粘贴由输入块自己处理，这里兜底全页面）
   document.addEventListener('paste', function (e) {
     if (!e.clipboardData) return;
-    var files = Array.prototype.slice.call(e.clipboardData.files || []);
-    if (!files.length) return;
+    var raw = Array.prototype.slice.call(e.clipboardData.files || []);
+    if (!raw.length) return;
     e.preventDefault();
-    files.forEach(function (f, i) {
-      if (!f.name) {
-        try {
-          f = new File([f], '粘贴图片-' + Date.now() + (i || '') + '.png', { type: f.type || 'image/png' });
-        } catch (err) {}
-      }
-      addFiles([f]);
+    // 一次粘贴多张时只拆一次块，几张图连续落在光标处（逐张 addFiles 会把文字反复往后推）。
+    var files = raw.map(function (f, i) {
+      if (f.name) return f;
+      try {
+        return new File([f], '粘贴图片-' + Date.now() + (i || '') + '.png', { type: f.type || 'image/png' });
+      } catch (err) { return f; }
     });
+    addFiles(files);
   });
 
   // 灯箱 / 画廊查看器
@@ -13021,6 +13133,9 @@
     var img = lbImg();
     img.classList.remove('no-anim');
     img.style.transition = '';
+    heicGuard(img, g.name, function () {
+      toast('当前浏览器不支持这个图片的预览，可下载后用系统看图打开');
+    }, 1920);
     img.src = g.src;
     $('lbOpen').href = g.src;
     $('lbOpen').setAttribute('download', g.name || 'image');
