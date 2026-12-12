@@ -2288,6 +2288,13 @@
   .img-broken-dl:hover{background:var(--accent);border-color:var(--accent);color:#fff}
   .img-broken-dl svg{width:13px;height:13px;flex:none}
   .thumb.img-broken-thumb{object-fit:contain;padding:6px;background:var(--line-soft)}
+  /* 图片「先藏后露」：src 还没解出来 / 正在转码时，浏览器会先画破图小图标 + alt 文件名，
+     闪一下很难看（HEIC 卡片尤其明显）。统一先占位不着色，解码成功再淡入；
+     真失败时降级块会顶掉它，或标成 .img-broken-thumb 的照片位再露出来。 */
+  .thumb,.blk-thumb,.na-chip-thumb,.fico.img img{transition:opacity .18s ease}
+  img.img-wait{opacity:0}
+  img.img-on{opacity:1}
+  img.img-broken-thumb{opacity:1}
 
   /* ---- 信息流布局：默认 / 简略详情 / 双列交错 / 三列交错 ---- */
   /* 多图右上角的 +N：只在简略视图和瀑布流里出现，默认视图保持原样 */
@@ -5361,6 +5368,25 @@
       else URL.revokeObjectURL(url);                    // 图已被移除，别泄漏 blob
     }).catch(function (e) { if (onFail) onFail(e); });
   }
+  /** 图片统一「先藏、解出来再淡入」。
+   *  浏览器在拿到 src 却还没解码成功时，会先把破图小图标和 alt 文本画出来；HEIC 还要走一遍
+   *  转码，这个窗口更长，卡片上就会闪一下 alt 文件名（很难看）。做法：创建时先 opacity:0，
+   *  真正 load 成功才亮；失败则交给降级块顶掉，或由调用方标 .img-broken-thumb 露出来。 */
+  function imgMask(img, label) {
+    img.alt = '';                                  // 破图占位不再画文件名
+    if (label) img.setAttribute('aria-label', label);
+    img.classList.add('img-wait');
+    img.addEventListener('load', function () {
+      img.classList.remove('img-wait');
+      img.classList.add('img-on');
+    });
+    // 已在缓存里的话 load 可能不再派发，这里补一次；没 src 时 naturalWidth 是 0，不会误亮
+    if (img.complete && img.naturalWidth > 0) {
+      img.classList.remove('img-wait');
+      img.classList.add('img-on');
+    }
+    return img;
+  }
   function setPartImage(img, p, edge, onFail) {
     var raw = '/f/' + encodeURIComponent(p.fid || '') + '?cid=' + encodeURIComponent(state.cid);
     var thumb = thumbSrc(p, edge);
@@ -6203,7 +6229,7 @@
       var th = document.createElement('img');
       th.loading = 'lazy';
       th.decoding = 'async';
-      th.alt = nm;
+      imgMask(th, nm);
       setPartImage(th, p, 160, function () {
         fico.classList.remove('img');
         fico.textContent = tk.label;
@@ -6737,8 +6763,8 @@
         img.className = 'thumb';
         img.loading = 'lazy';
         img.decoding = 'async';
-        img.alt = p.name || '图片';
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
+        imgMask(img, p.name || '图片');
         img.onclick = function () { openLb(it, imgParts.indexOf(p)); markRead(it); };
         setPartImage(img, p, 960, function (err) {
           // 只替换坏掉的这一张，别把整格图片都端走；降级块自带「下载原图」入口
@@ -7454,8 +7480,8 @@
         img.className = 'thumb';
         img.loading = 'lazy';
         img.decoding = 'async';
-        img.alt = p.name || '图片';
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
+        imgMask(img, p.name || '图片');
         img.onclick = function () { openLbParts(parts, i, it.id); markRead(it); };
         setPartImage(img, p, 960, function () { img.classList.add('img-broken-thumb'); });
         grid.appendChild(img);
@@ -7701,7 +7727,7 @@
         if (isImg) {
           face = document.createElement('img');
           face.className = 'na-chip-thumb';
-          face.alt = '';
+          imgMask(face, nm);
           item.thumb = URL.createObjectURL(f);
           heicGuard(face, nm, function () { face.classList.add('img-broken-thumb'); });
           face.src = item.thumb;
@@ -9496,9 +9522,9 @@
       face = document.createElement('img');
       face.className = 'blk-thumb';
       face.title = '点击预览大图';
+      imgMask(face, b.name);
       heicGuard(face, b.name, function () { face.classList.add('img-broken-thumb'); });
       face.src = b.preview;
-      face.alt = b.name;
       // 输入区小图点击预览：把当前输入区所有图片组成一组灯箱，从这张开始看。
       // 本地 blob URL 灯箱能直接渲染；不标已读（还没发出去）。
       face.onclick = function (e) {
