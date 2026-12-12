@@ -180,6 +180,12 @@ function encodePngRGB(rgb, w, h) {
 /** HEIC 原图 → 缩放后的 JPEG（失败回退 PNG）。libheif 的 display 要按原尺寸给 buffer，
     所以先在原尺寸拿 RGBA，再做区域平均缩到目标长边，避免锯齿。 */
 async function heicBufferToThumb(buf, edge) {
+  // 有些「.HEIC」其实是加密文件、下载站的警告文本或半截文件 —— 连 ftyp 盒都没有。
+  // 这种情况解码器只会给出「解码失败」，会被人误读成「浏览器不支持 HEIC」，
+  // 所以在解码前先验容器头，直接把话说清楚。
+  if (buf.length < 12 || buf.toString('latin1', 4, 8) !== 'ftyp') {
+    throw new Error('文件内容不是有效的 HEIC 图片（可能是加密文件或下载不完整）');
+  }
   const lib = await getHeifLib();
   const decoded = new lib.HeifDecoder().decode(buf);
   if (!decoded || !decoded.length) throw new Error('HEIC 解码失败');

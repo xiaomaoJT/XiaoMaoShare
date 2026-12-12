@@ -5194,9 +5194,36 @@
     });
     return heicLibPromise;
   }
-  function heicConvert(src, maxEdge) {
-    if (heicCache.has(src)) return heicCache.get(src);
-    var job = loadHeicLib().then(function (lib) {
+  /** 字节层面确认是 HEIF/HEIC 容器：第 4..8 字节必须是 'ftyp'。
+   *  主机上的透明加密软件会把 .heic 包成「加密警告壳」（开头是 podlp + WARNING 文本），
+   *  这种文件没有 ftyp，拿去解码只会得到「解码失败」，很容易被误读成「浏览器不支持」。 */
+  function looksLikeHeif(buf) {
+    try {
+      var len = (buf && (buf.byteLength || buf.length)) || 0;
+      if (len < 12) return false;
+      var b = new Uint8Array(buf, 0, 12);
+      return b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70;   // 'ftyp'
+    } catch (e) { return false; }
+  }
+  function notHeifError() {
+    var e = new Error('不是有效的 HEIC 图片');
+    e.code = 'notHeif';
+    return e;
+  }
+  /** 读前 12 字节校验容器；读不出来就放行（别拦正常的文件） */
+  function checkHeicHeader(f) {
+    return new Promise(function (resolve) {
+      try {
+        var fr = new FileReader();
+        fr.onload = function () { resolve(looksLikeHeif(fr.result)); };
+        fr.onerror = function () { resolve(true); };
+        fr.readAsArrayBuffer(f.slice(0, 12));
+      } catch (e) { resolve(true); }
+    });
+  }
+  /** HEIC/HEIF → JPEG Blob（不做缓存，供「发送前转换」用） */
+  function heicDecodeBlob(src, maxEdge, quality) {
+    return loadHeicLib().then(function (lib) {
       // 带时间戳绕过旧版 Service Worker 对 /f/ 的 Cache API 命中：即便用户机器上的
       // 老 sw.js 还缓存着失败响应，这里换个 URL 也能拿到服务端真字节（新 sw.js 已
       // 把 /f/ 排除在 SW 缓存外，这里是给还没刷新 SW 的会话兜底）。
@@ -5212,6 +5239,7 @@
         if (!r.ok) throw new Error('原图读取失败');
         return r.arrayBuffer();
       }).then(function (buf) {
+        if (!looksLikeHeif(buf)) throw notHeifError();
         var decoded = new lib.HeifDecoder().decode(buf);
         if (!decoded || !decoded.length) throw new Error('HEIC 解码失败');
         var im = decoded[0];
@@ -5236,16 +5264,63 @@
               ctx.drawImage(big, 0, 0, tw, th);
               small.toBlob(function (blob) {
                 if (!blob) return reject(new Error('JPEG 编码失败'));
-                resolve(URL.createObjectURL(blob));
-              }, 'image/jpeg', 0.82);
+                resolve(blob);
+              }, 'image/jpeg', quality || 0.82);
             } catch (e) { reject(e); }
           });
         });
       });
     });
+  }
+  function heicConvert(src, maxEdge) {
+    if (heicCache.has(src)) return heicCache.get(src);
+    var job = heicDecodeBlob(src, maxEdge || 1440, 0.82).then(function (blob) {
+      return URL.createObjectURL(blob);
+    });
     // 失败不留在缓存里，下次还能重试
     heicCache.set(src, job.catch(function (e) { heicCache.delete(src); throw e; }));
     return heicCache.get(src);
+  }
+  /** HEIC → JPEG File（换 jpg 扩展名）。
+   *  为什么在发送端转：主机（Windows）上的透明加密软件会把落盘的 .heic 加密成
+   *  「警告壳」，之后服务端和任何接收端都读不出像素。上传普通 jpg 就完全绕开它，
+   *  顺带让所有设备都不再依赖 wasm 解码。转不动就返回 null，由调用方按原样发。 */
+  function heicToJpegFile(f, maxEdge, quality) {
+    var url = URL.createObjectURL(f);
+    var cleanup = function () { try { URL.revokeObjectURL(url); } catch (e) {} };
+    return heicDecodeBlob(url, maxEdge || 4096, quality || 0.92).then(function (blob) {
+      cleanup();
+      var nm = String(f.name || 'image').replace(/\.(heic|heif)$/i, '') + '.jpg';
+      return new File([blob], nm, { type: 'image/jpeg', lastModified: Date.now() });
+    }, function (e) { cleanup(); throw e; });
+  }
+  /** 添加附件前的预处理：HEIC/HEIF 就地转成 JPEG。
+   *  - 容器不对（加密壳 / 下载页 / 半截文件）→ 直接跳过并说明原因，绝不发出去；
+   *  - 是真 HEIC 但转不动（缺解码组件等）→ 原样放行，交给服务端/接收端兜底。
+   *  文件夹上传要保留相对路径（转成新 File 会丢 webkitRelativePath），这类走原逻辑。 */
+  function prepareFiles(files, done) {
+    var jobs = files.map(function (f) {
+      if (!/\.(heic|heif)$/i.test(f.name || '')) return Promise.resolve({ file: f });
+      return checkHeicHeader(f).then(function (ok) {
+        if (!ok) return { file: null, name: f.name };
+        return heicToJpegFile(f).then(function (j) {
+          return { file: j, conv: true, from: f.name };
+        }, function () {
+          return { file: f };                       // 转不动：按原样发
+        });
+      });
+    });
+    Promise.all(jobs).then(function (res) {
+      var keep = [], bad = [], conv = 0;
+      res.forEach(function (r) {
+        if (r.file) { keep.push(r.file); if (r.conv) conv++; } else bad.push(r.name || 'HEIC');
+      });
+      if (bad.length) {
+        toast(bad.join('、') + ' 不是有效的 HEIC 图片（可能是加密文件或下载不完整），已跳过');
+      }
+      if (conv) toast('HEIC 已转成 JPEG 再发送');
+      if (keep.length) done(keep);
+    });
   }
   /** 给图片挂 HEIC 兜底：仅当文件名是 HEIC/HEIF 且原图加载失败时才转码；onFail 保留原降级逻辑 */
   function heicGuard(img, name, onFail, maxEdge, part) {
@@ -5258,7 +5333,7 @@
       heicConvert(src, maxEdge).then(function (url) {
         if (img.isConnected) img.src = url;
         else URL.revokeObjectURL(url);            // 图已被移除（切走/重绘），释放临时 URL
-      }).catch(function () { if (onFail) onFail(); });
+      }).catch(function (e) { if (onFail) onFail(e); });
     };
   }
 
@@ -5284,7 +5359,7 @@
     heicConvert(src, maxEdge || 1440).then(function (url) {
       if (img.isConnected) img.src = url;
       else URL.revokeObjectURL(url);                    // 图已被移除，别泄漏 blob
-    }).catch(function () { if (onFail) onFail(); });
+    }).catch(function (e) { if (onFail) onFail(e); });
   }
   function setPartImage(img, p, edge, onFail) {
     var raw = '/f/' + encodeURIComponent(p.fid || '') + '?cid=' + encodeURIComponent(state.cid);
@@ -5309,15 +5384,20 @@
 
   /** 图片彻底显示不出来时的降级块：给可见文案 + 真正能点的「下载原图」入口。
    *  每张坏图各自一个（替换它自己），不再整格移除，多图时互不影响。 */
-  function makeBrokenThumb(p, it) {
+  function makeBrokenThumb(p, it, err) {
     var box = document.createElement('div');
     box.className = 'img-broken';
     var heic = isHeicPart(p);
     var line = document.createElement('span');
     line.className = 'img-broken-tx';
-    line.textContent = heic
-      ? '当前浏览器不支持 HEIC 预览，可下载后用系统看图打开'
-      : '图片无法显示（文件可能已损坏或不完整）';
+    // 文件本身不是 HEIC（加密壳、下载站警告页、半截文件）和「浏览器解不了 HEIC」
+    // 是两码事，别都推给浏览器 —— 前者重发原图也没用，得先拿到真文件。
+    var broken = err && err.code === 'notHeif';
+    line.textContent = broken
+      ? '这个文件不是有效的 HEIC 图片（可能是加密文件或下载不完整），请重新获取原图'
+      : (heic
+        ? '当前浏览器不支持 HEIC 预览，可下载后用系统看图打开'
+        : '图片无法显示（文件可能已损坏或不完整）');
     box.appendChild(line);
     var dl = document.createElement('a');
     dl.className = 'img-broken-dl';
@@ -6660,9 +6740,9 @@
         img.alt = p.name || '图片';
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
         img.onclick = function () { openLb(it, imgParts.indexOf(p)); markRead(it); };
-        setPartImage(img, p, 960, function () {
+        setPartImage(img, p, 960, function (err) {
           // 只替换坏掉的这一张，别把整格图片都端走；降级块自带「下载原图」入口
-          var fb = makeBrokenThumb(p, it);
+          var fb = makeBrokenThumb(p, it, err);
           if (img.parentNode) img.parentNode.replaceChild(fb, img);
         });
         grid.appendChild(img);
@@ -10094,6 +10174,8 @@
     }
   }
 
+  /** 附件入口：先做 HEIC 预处理（转 JPEG / 拦掉假 HEIC），再走原来的插入逻辑。
+   *  文件夹上传依赖 webkitRelativePath，转成新 File 会丢，这类直接走原逻辑。 */
   function addFiles(files, nameOf, folderName) {
     files = Array.prototype.slice.call(files || []).filter(Boolean);
     if (!files.length) return;
@@ -10101,6 +10183,12 @@
       toast('一次最多添加 ' + MAX_ADD_FILES + ' 个文件，请分批发送');
       files = files.slice(0, MAX_ADD_FILES);
     }
+    if (folderName || typeof nameOf === 'function') return addFilesNow(files, nameOf, folderName);
+    prepareFiles(files, function (list) {
+      if (list.length) addFilesNow(list, nameOf, folderName);
+    });
+  }
+  function addFilesNow(files, nameOf, folderName) {
 
     // 附件插到「正在写的那一段」的光标处：有内容时把这一段在光标处拆成前后两块，
     // 附件落在中间，后半块接着写（例：「12|12」粘贴图片 → 「12」+ 图 +「12」）。
