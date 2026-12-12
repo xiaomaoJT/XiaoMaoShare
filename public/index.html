@@ -5201,10 +5201,11 @@
       // 老 sw.js 还缓存着失败响应，这里换个 URL 也能拿到服务端真字节（新 sw.js 已
       // 把 /f/ 排除在 SW 缓存外，这里是给还没刷新 SW 的会话兜底）。
       // 注意：blob:/data: 是本地对象 URL，附加查询参数会让它失效（fetch 直接
-      // Failed to fetch）；只有 http(s) 网络地址才需要这个绕过参数。输入区尚未
-      // 发送的附件正是 blob URL，之前无条件拼 _hc 导致所有 HEIC 附件转码失败。
+      // Failed to fetch），输入区尚未发送的附件正是 blob URL，不能加。
+      // 除此之外一律加：发出去的消息走的是相对路径 /f/<fid>?cid=...，它不以
+      // http 开头，但同样会被旧版 Service Worker（缓存优先）命中坏副本，必须绕开。
       var fetchUrl = src;
-      if (/^https?:\/\//i.test(src)) {
+      if (!/^(blob|data):/i.test(src)) {
         fetchUrl = src + (src.indexOf('?') >= 0 ? '&' : '?') + '_hc=' + Date.now();
       }
       return fetch(fetchUrl, { cache: 'no-store' }).then(function (r) {
