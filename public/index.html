@@ -2091,6 +2091,9 @@
 
   /* ---- 输入区：文字块 / 附件块，可任意交替 ---- */
   .blocks{display:flex;flex-direction:column;gap:1px;min-height:48px}
+  /* Ctrl+A 整区全选：所有块统一选中底色，文字块的原生选区叠加上去 */
+  .blocks.selall > *{background:var(--accent-soft);box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.45);border-radius:8px}
+  .blocks.selall .blk-md{background:var(--accent-soft);border-color:rgba(var(--accent-rgb),.5)}
   .blk-tx{
     /* --blk-h 由输入区底部的拖拽手柄控制；字号跟着 --tfs 一起变，
        以前这里只写 font:inherit，外观设置里切字号时输入区纹丝不动。 */
@@ -2105,7 +2108,7 @@
     display:flex;align-items:center;gap:9px;margin:3px 0;padding:6px 7px;border-radius:11px;
     background:var(--card-2);border:1px solid var(--line);
   }
-  .blk-thumb{width:36px;height:36px;flex:none;border-radius:8px;object-fit:cover;display:block;background:var(--line-soft)}
+  .blk-thumb{width:36px;height:36px;flex:none;border-radius:8px;object-fit:cover;display:block;background:var(--line-soft);cursor:zoom-in}
   .blk-ico{
     width:36px;height:36px;flex:none;border-radius:8px;display:grid;place-items:center;
     background:color-mix(in srgb, var(--k, #5a6473) 14%, var(--card));color:var(--k, #5a6473);font-size:9.5px;font-weight:800;
@@ -2261,7 +2264,18 @@
   .card > .text-body + .text-body{margin-top:10px}
   .card > .shots + .text-body,.card > .shots + .file{margin-top:10px}
   .card > .file{margin-top:10px}
-  .img-broken{font-size:12px;line-height:1.7;color:var(--faint);padding:14px 10px}
+  .img-broken{
+    font-size:12px;line-height:1.7;color:var(--faint);padding:14px 10px;
+    grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:8px;
+    background:var(--card-2);border:1px solid var(--line);border-radius:10px;
+  }
+  .img-broken-dl{
+    display:inline-flex;align-items:center;gap:5px;text-decoration:none;
+    font-size:12px;font-weight:600;color:var(--accent,#5b8def);
+    padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);
+    cursor:pointer;
+  }
+  .img-broken-dl:hover{background:var(--card-2);border-color:var(--accent,#5b8def)}
   .thumb.img-broken-thumb{object-fit:contain;padding:6px;background:var(--line-soft)}
 
   /* ---- 信息流布局：默认 / 简略详情 / 双列交错 / 三列交错 ---- */
@@ -5223,6 +5237,33 @@
       }).catch(function () { if (onFail) onFail(); });
     };
   }
+
+  /** 图片彻底显示不出来时的降级块：给可见文案 + 真正能点的「下载原图」入口。
+   *  每张坏图各自一个（替换它自己），不再整格移除，多图时互不影响。 */
+  function makeBrokenThumb(p, it) {
+    var box = document.createElement('div');
+    box.className = 'img-broken';
+    var heic = HEIC_RE.test(String(p.name || ''));
+    var line = document.createElement('span');
+    line.className = 'img-broken-tx';
+    line.textContent = heic
+      ? '当前浏览器不支持 HEIC 预览，可下载后用系统看图打开'
+      : '图片无法显示（文件可能已损坏或不完整）';
+    box.appendChild(line);
+    var dl = document.createElement('a');
+    dl.className = 'img-broken-dl';
+    dl.href = '/f/' + encodeURIComponent(p.fid || '') + '?dl=1&cid=' + encodeURIComponent(state.cid);
+    if (p.name) dl.setAttribute('download', p.name);
+    dl.textContent = '下载原图';
+    dl.title = '下载原图：' + (p.name || '图片');
+    dl.onclick = function (e) {
+      e.stopPropagation();
+      if (it) markRead(it);   // 和文件行下载同口径：下载也算读过
+    };
+    box.appendChild(dl);
+    return box;
+  }
+
   function canDelete(it) {
     return state.admin || (it.owner && it.owner === state.cid);
   }
@@ -6553,20 +6594,10 @@
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
         img.onclick = function () { openLb(it, imgParts.indexOf(p)); markRead(it); };
         heicGuard(img, p.name, function () {
-          img.remove();
-          if (!grid.querySelector('img')) {
-            grid.className = 'shots n1';
-            var note = document.createElement('div');
-            note.className = 'img-broken';
-            // HEIC 在 Chrome/Electron 下是不支持预览，不一定是文件坏了（Safari 能直接看）
-            note.textContent = HEIC_RE.test(String(p.name || ''))
-              ? '当前浏览器不支持 HEIC 预览（可用 Safari 打开，或下载查看）'
-              : '图片无法显示（文件可能已损坏或不完整）';
-            grid.appendChild(note);
-            var sn = grid.querySelector('.shot-names');
-            if (sn) sn.remove();
-          }
-        });
+          // 只替换坏掉的这一张，别把整格图片都端走；降级块自带「下载原图」入口
+          var fb = makeBrokenThumb(p, it);
+          if (img.parentNode) img.parentNode.replaceChild(fb, img);
+        }, 1440);
         grid.appendChild(img);
       });
       if (run.length > 1) {
@@ -9075,6 +9106,45 @@
   var blocksEl = $('blocks');
   var compose = [];      // { type:'text', el } | { type:'media', el, file, fid, ... }
   var lastText = null;   // 最近获得焦点的文字块，工具条往这里插
+  var composeSelAll = false;  // Ctrl+A「整区全选」态：文字+附件一起选中
+
+  /* ---- 整区全选 ----
+     输入区是多个 textarea，浏览器原生 Ctrl+A 只选当前一块。这里接管成「整个输入区」
+     一起选中：高亮所有块，Delete 清空、Ctrl+C 复制全部、直接打字整体替换、Esc 退出。 */
+  var composeSelAllBound = false;
+  function setComposeSelAll(on) {
+    composeSelAll = !!on;
+    if (blocksEl) blocksEl.classList.toggle('selall', composeSelAll);
+    if (composeSelAll && !composeSelAllBound) {
+      composeSelAllBound = true;
+      // 点到输入区外面就退出全选态（捕获阶段，先于按钮自己的点击逻辑）
+      document.addEventListener('pointerdown', function (e) {
+        if (!composeSelAll) return;
+        if (blocksEl && blocksEl.contains(e.target)) return;
+        setComposeSelAll(false);
+      }, true);
+    }
+  }
+  /** 整区全选后能复制出来的内容：文字块拼接 + 附件/文件夹名 */
+  function composeAllText() {
+    var lines = [];
+    compose.forEach(function (b) {
+      if (b.type === 'text') lines.push(b.el.value);
+      else if (b.type === 'folder') {
+        lines.push('[' + (b.name || '文件夹') + ']');
+        (b.files || []).forEach(function (c) { lines.push('  ' + (c.name || '')); });
+      } else lines.push('[' + (b.name || '附件') + ']');
+    });
+    return lines.join('\n');
+  }
+  /** 整体替换：清掉所有块，只留一个空文字块承载新输入 */
+  function resetComposeForReplace() {
+    compose.slice().forEach(dropBlock);
+    addTextBlock(true);
+    refreshPlaceholders();
+    syncSend();
+    if (previewOn) renderPreview();
+  }
 
   function autoGrowEl(ta) {
     ta.style.height = 'auto';
@@ -9090,13 +9160,58 @@
     ta.addEventListener('input', function () { autoGrowEl(ta); syncSend(); });
     ta.addEventListener('focus', function () { lastText = b; });
     ta.addEventListener('keydown', function (e) {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+      var mod = e.metaKey || e.ctrlKey;
+
+      // —— 整区全选态下的按键分流 ——
+      if (composeSelAll) {
+        if (e.key === 'Escape') { e.preventDefault(); setComposeSelAll(false); return; }
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          e.preventDefault(); setComposeSelAll(false); clearDraft(); return;
+        }
+        if (mod && (e.key || '').toLowerCase() === 'c') {
+          e.preventDefault();
+          copyText(composeAllText(), '已复制整个输入区（文字与附件名）');
+          return;
+        }
+        if (mod && (e.key || '').toLowerCase() === 'a') {
+          // 全选态下再按 Ctrl+A：保持全选，不退化成单框默认行为
+          e.preventDefault(); ta.select(); return;
+        }
+        if (mod || e.altKey) {
+          // 撤销/恢复：退出全选态后继续往下走，落到跨块撤销逻辑；其余组合交给浏览器
+          var kk = (e.key || '').toLowerCase();
+          if (kk !== 'z' && kk !== 'y') return;
+          setComposeSelAll(false);
+        }
+        if (!mod && !e.altKey && e.key && e.key.length === 1) {
+          // 可打印字符：清掉所有块后让这个字符落进唯一的新文字块，实现整体替换
+          e.preventDefault();
+          setComposeSelAll(false);
+          flushSnapshot();            // 替换前定格一次，可整体回退
+          resetComposeForReplace();
+          var nb = lastText && lastText.el;
+          if (nb) { nb.value = e.key; nb.selectionStart = nb.selectionEnd = 1; autoGrowEl(nb); syncSend(); }
+          return;
+        }
+        // 方向键等功能键：退出全选态，走原生行为
+        setComposeSelAll(false);
+      }
+
+      if (mod && !e.altKey) {
         var k = (e.key || '').toLowerCase();
+        // Ctrl+A：整区全选（原生只选当前 textarea，跨不了块）
+        if (k === 'a' && !e.shiftKey) {
+          e.preventDefault();
+          setComposeSelAll(true);
+          ta.select();
+          toast('已选中整个输入区：Delete 清空 · Ctrl+C 复制 · 直接打字替换 · Esc 取消');
+          return;
+        }
         // 输入区的回退/恢复是跨块的（含删块、附件、清空），接管浏览器默认的单框撤销
         if (k === 'z' && !e.shiftKey) { e.preventDefault(); composerUndo(); return; }
         if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); composerRedo(); return; }
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); sendAll(); return; }
+      if (mod && e.key === 'Enter') { e.preventDefault(); sendAll(); return; }
 
       var atStart = ta.selectionStart === 0 && ta.selectionEnd === 0;
       if (!atStart) return;
@@ -9233,9 +9348,22 @@
     if (b.kind === 'image' && b.preview) {
       face = document.createElement('img');
       face.className = 'blk-thumb';
+      face.title = '点击预览大图';
       heicGuard(face, b.name, function () { face.classList.add('img-broken-thumb'); });
       face.src = b.preview;
       face.alt = b.name;
+      // 输入区小图点击预览：把当前输入区所有图片组成一组灯箱，从这张开始看。
+      // 本地 blob URL 灯箱能直接渲染；不标已读（还没发出去）。
+      face.onclick = function (e) {
+        e.stopPropagation();
+        var pics = compose.filter(function (x) { return x.type === 'media' && x.kind === 'image' && x.preview; });
+        var idx = Math.max(0, pics.indexOf(b));
+        lbList = pics.map(function (x) {
+          return { src: x.preview, name: x.name || '图片', local: true };
+        });
+        lbMax = lbList.length; lbIndex = 0; lbReadId = '';
+        showLb(idx);
+      };
     } else {
       face = document.createElement('div');
       face.className = 'blk-ico';
@@ -13139,7 +13267,8 @@
     img.src = g.src;
     $('lbOpen').href = g.src;
     $('lbOpen').setAttribute('download', g.name || 'image');
-    $('lbLoc').hidden = !(window.xmDesktop && window.xmDesktop.reveal);
+    // 输入区本地预览没有 fid/file，「位置」按钮无意义，隐藏掉
+    $('lbLoc').hidden = !!(g.local) || !(window.xmDesktop && window.xmDesktop.reveal);
     resetZoom();
     updateLbUI();
     lb.classList.add('on');
