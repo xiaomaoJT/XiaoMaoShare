@@ -2269,6 +2269,14 @@
     grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:9px;
     background:var(--card-2);border:1px solid var(--line);border-radius:10px;
   }
+  /* 大卡的图片网格为了满幅贴边用了负 margin；降级块是文字卡片，不该跟着出血，
+     否则左右会贴住卡片边框（截图里「不支持 HEIC」那块就是这样）。 */
+  .feed.lay-masonry .card.sz-l .img-broken,
+  .feed.lay-masonry .card.sz-l .shot-names{margin-left:11px;margin-right:11px}
+  .feed.lay-masonry.cols-3 .card.sz-l .img-broken,
+  .feed.lay-masonry.cols-3 .card.sz-l .shot-names,
+  .feed.lay-masonry.cols-narrow .card.sz-l .img-broken,
+  .feed.lay-masonry.cols-narrow .card.sz-l .shot-names{margin-left:9px;margin-right:9px}
   .img-broken-tx{max-width:100%}
   .img-broken-dl{
     display:inline-flex;align-items:center;gap:5px;text-decoration:none;
@@ -5231,10 +5239,12 @@
     return heicCache.get(src);
   }
   /** 给图片挂 HEIC 兜底：仅当文件名是 HEIC/HEIF 且原图加载失败时才转码；onFail 保留原降级逻辑 */
-  function heicGuard(img, name, onFail, maxEdge) {
+  function heicGuard(img, name, onFail, maxEdge, part) {
     img.onerror = function () {
       img.onerror = null;                         // 防转码后的图再出错导致死循环
-      if (!HEIC_RE.test(String(name || ''))) { if (onFail) onFail(); return; }
+      var heic = HEIC_RE.test(String(name || '')) ||
+        /\b(heic|heif)\b/i.test(String((part && (part.mime || part.type)) || ''));
+      if (!heic) { if (onFail) onFail(); return; }
       var src = img.getAttribute('src') || '';
       heicConvert(src, maxEdge).then(function (url) {
         if (img.isConnected) img.src = url;
@@ -5243,12 +5253,50 @@
     };
   }
 
+  /** 部件是不是 HEIC：文件名和 MIME 都认，老数据可能只有其中一个 */
+  function isHeicPart(p) {
+    if (!p) return false;
+    return HEIC_RE.test(String(p.name || '')) || /\b(heic|heif)\b/i.test(String(p.mime || p.type || ''));
+  }
+  /** 服务端 HEIC 缩略图地址。走 /api/ 是为了绕开老版 Service Worker 的静态缓存。 */
+  function thumbSrc(p, edge) {
+    if (!isHeicPart(p) || !p.fid) return '';
+    return '/api/thumb/' + encodeURIComponent(p.fid) + '?s=' + (edge || 960) +
+      '&cid=' + encodeURIComponent(state.cid);
+  }
+  /** 统一给图片元素设源：HEIC 优先用服务端转好的普通图片；
+   *  服务端还是旧版（没这个接口）时退回 /f/ 原图 + 前端 wasm 转码。 */
+  function setPartImage(img, p, edge, onFail) {
+    var raw = '/f/' + encodeURIComponent(p.fid || '') + '?cid=' + encodeURIComponent(state.cid);
+    var thumb = thumbSrc(p, edge);
+    img.onerror = function () {
+      img.onerror = null;
+      if (thumb) {
+        img.src = raw;                                  // 老服务端兜底：原图 + 前端解码
+        heicGuard(img, p.name, onFail, edge, p);
+      } else if (onFail) onFail();
+    };
+    img.src = thumb || raw;
+  }
+  /** 灯箱图：预览源可以是服务端缩略图，但「下载 / 查看原图 / 复制」仍走原图。 */
+  function setLbImage(img, g, onFail) {
+    var preview = g.preview || g.src;
+    img.onerror = function () {
+      img.onerror = null;
+      if (preview !== g.src) {
+        img.src = g.src;
+        heicGuard(img, g.name, onFail, 1920, g);
+      } else if (onFail) onFail();
+    };
+    img.src = preview;
+  }
+
   /** 图片彻底显示不出来时的降级块：给可见文案 + 真正能点的「下载原图」入口。
    *  每张坏图各自一个（替换它自己），不再整格移除，多图时互不影响。 */
   function makeBrokenThumb(p, it) {
     var box = document.createElement('div');
     box.className = 'img-broken';
-    var heic = HEIC_RE.test(String(p.name || ''));
+    var heic = isHeicPart(p);
     var line = document.createElement('span');
     line.className = 'img-broken-tx';
     line.textContent = heic
@@ -6060,8 +6108,7 @@
       th.loading = 'lazy';
       th.decoding = 'async';
       th.alt = nm;
-      th.src = '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid);
-      heicGuard(th, nm, function () {
+      setPartImage(th, p, 160, function () {
         fico.classList.remove('img');
         fico.textContent = tk.label;
       });
@@ -6594,15 +6641,14 @@
         img.className = 'thumb';
         img.loading = 'lazy';
         img.decoding = 'async';
-        img.src = '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid);
         img.alt = p.name || '图片';
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
         img.onclick = function () { openLb(it, imgParts.indexOf(p)); markRead(it); };
-        heicGuard(img, p.name, function () {
+        setPartImage(img, p, 960, function () {
           // 只替换坏掉的这一张，别把整格图片都端走；降级块自带「下载原图」入口
           var fb = makeBrokenThumb(p, it);
           if (img.parentNode) img.parentNode.replaceChild(fb, img);
-        }, 1440);
+        });
         grid.appendChild(img);
       });
       if (run.length > 1) {
@@ -7312,11 +7358,10 @@
         img.className = 'thumb';
         img.loading = 'lazy';
         img.decoding = 'async';
-        img.src = '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid);
         img.alt = p.name || '图片';
         img.title = (p.name || '图片') + ' · ' + fmtSize(p.size);
         img.onclick = function () { openLbParts(parts, i, it.id); markRead(it); };
-        heicGuard(img, p.name, function () { img.classList.add('img-broken-thumb'); });
+        setPartImage(img, p, 960, function () { img.classList.add('img-broken-thumb'); });
         grid.appendChild(img);
       });
       var cap = document.createElement('div');
@@ -7948,12 +7993,13 @@
   if (window.xmDesktop && window.xmDesktop.onImageCopied) {
     window.xmDesktop.onImageCopied(function (srcURL) {
       if (!srcURL) return;
-      var fid = String(srcURL).match(/\/f\/([A-Za-z0-9_-]+)/);
+      var fid = String(srcURL).match(/\/(?:f|api\/thumb)\/([A-Za-z0-9_-]+)/);
       var done = false;
       if (fid) {
         var imgs = document.querySelectorAll('.card img[src]');
         for (var i = 0; i < imgs.length; i++) {
-          if ((imgs[i].getAttribute('src') || '').indexOf('/f/' + fid[1]) === -1) continue;
+          var s = imgs[i].getAttribute('src') || '';
+          if (s.indexOf('/f/' + fid[1]) === -1 && s.indexOf('/api/thumb/' + fid[1]) === -1) continue;
           var card = imgs[i].closest('.card');
           if (card && card.dataset && card.dataset.id) {
             markReadById(card.dataset.id);
@@ -13300,10 +13346,9 @@
     var img = lbImg();
     img.classList.remove('no-anim');
     img.style.transition = '';
-    heicGuard(img, g.name, function () {
+    setLbImage(img, g, function () {
       toast('当前浏览器不支持这个图片的预览，可下载后用系统看图打开');
-    }, 1920);
-    img.src = g.src;
+    });
     $('lbOpen').href = g.src;
     $('lbOpen').setAttribute('download', g.name || 'image');
     // 输入区本地预览没有 fid/file，「位置」按钮无意义，隐藏掉
@@ -13320,7 +13365,9 @@
     lbReadId = srcId || '';
     lbList = (parts || []).filter(function (p) { return p.kind === 'image'; }).map(function (p) {
       return {
-        src: '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid), name: p.name || '图片',
+        src: '/f/' + p.fid + '?cid=' + encodeURIComponent(state.cid),
+        preview: thumbSrc(p, 1600),                  // HEIC 用服务端缩略图；普通图留空走原图
+        name: p.name || '图片', mime: p.mime || p.type || '',
         fid: p.fid || '', file: p.file || ''
       };
     });
@@ -13351,7 +13398,8 @@
   $('lbCopy').onclick = async function () {
     var g = lbList[lbIndex]; if (!g) return;
     if (lbReadId) markReadById(lbReadId);
-    var ok = await copyImage(g.src);
+    // HEIC 原图浏览器画不到 canvas，复制要用服务端转好的普通图片
+    var ok = await copyImage(g.preview || g.src);
     toast(ok ? '图片已复制，聊天窗口直接粘贴' : '当前环境不支持复制图片，请用「下载」');
   };
   $('lbDl').onclick = function () {

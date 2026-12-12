@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { exec, execFileSync } = require('child_process');
 const pkg = require('./package.json'); // 版本号唯一来源，前端通过 /api/version 读取
 
@@ -63,6 +64,189 @@ const bytesOf = (s) => Buffer.byteLength(String(s == null ? '' : s), 'utf8');
 const fmtKB = (n) => Math.round(n / 1024) + ' KB';
 
 fs.mkdirSync(FILES_DIR, { recursive: true });
+
+/* ------------------------------------------------ HEIC/HEIF 服务端缩略图
+   浏览器（尤其 Chromium/Electron/安卓）普遍不认 HEIC。以前靠前端 wasm 解码，
+   但接收端可能还挂着旧版 Service Worker、没有拿到 /vendor/ 解码库，结果还是
+   显示「不支持预览」。改由主机用同一份 libheif(wasm) 在 Node 里解码成 PNG，
+   其他设备只收普通图片，跟浏览器能力彻底解耦；原图下载仍走 /f/。 */
+const HEIC_NAME_RE = /\.(heic|heif)$/i;
+const HEIC_MIME_RE = /\b(heic|heif)\b/i;
+let heifLibPromise = null;
+function getHeifLib() {
+  if (!heifLibPromise) {
+    heifLibPromise = (async () => {
+      const src = fs.readFileSync(path.join(PUBLIC_DIR, 'vendor', 'libheif-bundle.js'), 'utf8');
+      // bundle 以 `var libheif=(()=>{...})()` 暴露工厂，Node 里没有 window，直接取返回值。
+      // bundle 里的 Node 分支会读 __dirname 找 wasm；new Function 不继承外层变量，得显式传入。
+      const make = new Function('require', 'module', 'exports', '__dirname', '__filename', src + '\nreturn libheif;')(
+        require, { exports: {} }, {}, path.join(PUBLIC_DIR, 'vendor'), path.join(PUBLIC_DIR, 'vendor', 'libheif-bundle.js')
+      );
+      if (typeof make !== 'function') throw new Error('HEIC 解码组件格式错误');
+      const lib = await make();
+      if (!lib || typeof lib.HeifDecoder !== 'function') throw new Error('HEIC 解码组件不可用');
+      return lib;
+    })().catch((e) => { heifLibPromise = null; throw e; });  // 失败允许下次重试
+  }
+  return heifLibPromise;
+}
+
+// JPEG 优先（照片体积只有 PNG 的零头），随应用内置一份纯 JS 编码器；
+// 万一这份文件丢了，退回下面的内置 PNG 编码器，功能不中断。
+let jpegEncoder = null, jpegTried = false;
+function getJpegEncoder() {
+  if (!jpegTried) {
+    jpegTried = true;
+    try { jpegEncoder = require(path.join(PUBLIC_DIR, 'vendor', 'jpeg-encoder.js')); }
+    catch (e) { console.warn('[thumb] JPEG 编码器不可用，改用 PNG：', e.message); }
+  }
+  return jpegEncoder;
+}
+
+// 兜底 PNG 编码器（RGB8，zlib 自带的 deflate）：不引运行时依赖，打包版也能用。
+const PNG_CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function pngCrc32(buf) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) c = PNG_CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(pngCrc32(body), 0);
+  return Buffer.concat([len, body, crc]);
+}
+function pngPaeth(a, b, c) {
+  const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+  return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+}
+function encodePngRGB(rgb, w, h) {
+  const bpp = 3, stride = w * bpp;
+  const raw = Buffer.allocUnsafe((stride + 1) * h);
+  const prev = Buffer.alloc(stride);
+  const cands = Array.from({ length: 5 }, () => Buffer.allocUnsafe(stride));
+  for (let y = 0; y < h; y++) {
+    const base = y * stride;
+    let bestType = 0, bestScore = Infinity, best = cands[0];
+    for (let type = 0; type < 5; type++) {
+      const buf = cands[type];
+      let score = 0;
+      for (let i = 0; i < stride; i++) {
+        const x = rgb[base + i];
+        const a = i >= bpp ? rgb[base + i - bpp] : 0;
+        const b = prev[i];
+        const c = i >= bpp ? prev[i - bpp] : 0;
+        let v;
+        switch (type) {
+          case 0: v = x; break;                                        // None
+          case 1: v = x - a; break;                                    // Sub
+          case 2: v = x - b; break;                                    // Up
+          case 3: v = x - ((a + b) >> 1); break;                       // Average
+          default: v = x - pngPaeth(a, b, c); break;                   // Paeth
+        }
+        v &= 0xFF;
+        buf[i] = v;
+        score += v < 128 ? v : 256 - v;                                // 有符号字节的绝对量
+      }
+      if (score < bestScore) { bestScore = score; bestType = type; best = buf; }
+    }
+    raw[y * (stride + 1)] = bestType;
+    best.copy(raw, y * (stride + 1) + 1);
+    rgb.copy(prev, 0, base, base + stride);                            // 下一行要用未过滤的原始行
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;                                         // bit depth
+  ihdr[9] = 2;                                         // color type: truecolor RGB
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/** HEIC 原图 → 缩放后的 JPEG（失败回退 PNG）。libheif 的 display 要按原尺寸给 buffer，
+    所以先在原尺寸拿 RGBA，再做区域平均缩到目标长边，避免锯齿。 */
+async function heicBufferToThumb(buf, edge) {
+  const lib = await getHeifLib();
+  const decoded = new lib.HeifDecoder().decode(buf);
+  if (!decoded || !decoded.length) throw new Error('HEIC 解码失败');
+  const im = decoded[0];
+  const w = im.get_width(), h = im.get_height();
+  if (!(w > 0 && h > 0) || w * h > 90 * 1024 * 1024) throw new Error('HEIC 尺寸异常');
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  // libheif 的 display 回调可能异步派发（取决于 wasm 初始化路径），必须等它真的填完像素。
+  await new Promise((resolve, reject) => {
+    im.display({ data: rgba, width: w, height: h }, (out) => {
+      if (!out || !out.data) reject(new Error('HEIC 像素读取失败'));
+      else resolve();
+    });
+  });
+  const scale = Math.min(1, edge / Math.max(w, h));
+  const tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
+  const rgb = Buffer.allocUnsafe(tw * th * 3);
+  for (let y = 0; y < th; y++) {
+    const sy0 = Math.floor(y * h / th), sy1 = Math.max(sy0 + 1, Math.floor((y + 1) * h / th));
+    for (let x = 0; x < tw; x++) {
+      const sx0 = Math.floor(x * w / tw), sx1 = Math.max(sx0 + 1, Math.floor((x + 1) * w / tw));
+      let r = 0, g = 0, b = 0;
+      for (let sy = sy0; sy < sy1; sy++) {
+        let o = (sy * w + sx0) * 4;
+        for (let sx = sx0; sx < sx1; sx++, o += 4) { r += rgba[o]; g += rgba[o + 1]; b += rgba[o + 2]; }
+      }
+      const n = (sx1 - sx0) * (sy1 - sy0), d = (y * tw + x) * 3;
+      rgb[d] = Math.round(r / n); rgb[d + 1] = Math.round(g / n); rgb[d + 2] = Math.round(b / n);
+    }
+  }
+  const enc = getJpegEncoder();
+  if (enc) {
+    const rgba = Buffer.allocUnsafe(tw * th * 4);
+    for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
+      rgba[j] = rgb[i]; rgba[j + 1] = rgb[i + 1]; rgba[j + 2] = rgb[i + 2]; rgba[j + 3] = 255;
+    }
+    return { buf: Buffer.from(enc({ data: rgba, width: tw, height: th }, 78).data), mime: 'image/jpeg' };
+  }
+  return { buf: encodePngRGB(rgb, tw, th), mime: 'image/png' };
+}
+
+// 同一张图在卡片、灯箱、文件行会重复出现：按「fid + 尺寸 + 文件指纹」缓存缩略图字节。
+const thumbCache = new Map();   // key -> { buf, at }
+const thumbJobs = new Map();    // key -> Promise，合并并发请求
+function trimThumbCache() {
+  let total = 0;
+  for (const v of thumbCache.values()) total += v.buf.length;
+  const oldest = [...thumbCache.entries()].sort((a, b) => a[1].at - b[1].at);
+  for (const [k, v] of oldest) {
+    if (thumbCache.size <= 32 && total <= 48 * 1024 * 1024) break;
+    thumbCache.delete(k);
+    total -= v.buf.length;
+  }
+}
+function cachedHeicThumb(key, abs, edge) {
+  const hit = thumbCache.get(key);
+  if (hit) { hit.at = Date.now(); return Promise.resolve({ buf: hit.buf, mime: hit.mime }); }
+  let job = thumbJobs.get(key);
+  if (!job) {
+    job = fs.promises.readFile(abs)
+      .then((buf) => heicBufferToThumb(buf, edge))
+      .then((out) => { thumbCache.set(key, { buf: out.buf, mime: out.mime, at: Date.now() }); trimThumbCache(); return out; })
+      .finally(() => thumbJobs.delete(key));
+    thumbJobs.set(key, job);
+  }
+  return job;
+}
 
 /* ------------------------------------------------------------------ 索引 */
 
@@ -2256,7 +2440,8 @@ const onRequest = (req, res) => {
 
   /* ---------------- 准入闸门：以下接口都要求已授权 ---------------- */
   // /f/ 下载和二维码是 <img>/<a> 直接发起的，带不了设备指纹，只能按 IP 认
-  const lenient = pathname.startsWith('/f/') || pathname.startsWith('/a/') || pathname === '/api/qr' || pathname === '/api/info';
+  const lenient = pathname.startsWith('/f/') || pathname.startsWith('/a/') ||
+    pathname.startsWith('/api/thumb/') || pathname === '/api/qr' || pathname === '/api/info';
   const auth = authState(req, url.searchParams.get('cid') || undefined, !lenient);
   if (!auth.authorized) {
     return json(res, 401, {
@@ -3650,6 +3835,33 @@ const onRequest = (req, res) => {
       'Cache-Control': 'private, max-age=604800',
     });
     fs.createReadStream(abs).pipe(res);
+    return;
+  }
+
+  // HEIC/HEIF 服务端缩略图：<img> 只能带 URL，所以这条跟 /f/ 一样放宽准入。
+  // 只处理 HEIC，别的图片继续走 /f/ 原图；生成失败返回 500，前端会回退前端 wasm 转码。
+  if (method === 'GET' && /^\/api\/thumb\/[^/]+$/.test(pathname)) {
+    const fid = decodeURIComponent(pathname.slice('/api/thumb/'.length)).slice(0, 128);
+    const hit = fileIndex.get(fid);
+    if (!hit) return json(res, 404, { error: '文件不存在' });
+    const part = hit.part;
+    if (!HEIC_NAME_RE.test(String(part.name || '')) && !HEIC_MIME_RE.test(String(part.mime || ''))) {
+      return json(res, 404, { error: '不是 HEIC 图片' });
+    }
+    const abs = path.join(FILES_DIR, part.file);
+    let st;
+    try { st = fs.statSync(abs); } catch { return json(res, 404, { error: '文件不存在' }); }
+    const edge = Math.min(2048, Math.max(160, parseInt(url.searchParams.get('s') || '960', 10) || 960));
+    cachedHeicThumb(fid + ':' + edge + ':' + st.mtimeMs + ':' + st.size, abs, edge)
+      .then((out) => {
+        res.writeHead(200, {
+          'Content-Type': out.mime,
+          'Content-Length': out.buf.length,
+          'Cache-Control': 'private, max-age=86400',
+        });
+        res.end(out.buf);
+      })
+      .catch((e) => json(res, 500, { error: (e && e.message) || '缩略图生成失败' }));
     return;
   }
 
