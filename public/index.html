@@ -2265,13 +2265,14 @@
   .card > .shots + .text-body,.card > .shots + .file{margin-top:10px}
   .card > .file{margin-top:10px}
   .img-broken{
-    font-size:12px;line-height:1.7;color:var(--faint);padding:14px 10px;
-    grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:8px;
+    font-size:calc(12px * var(--tfs));line-height:1.55;color:var(--faint);padding:10px;
+    grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start;gap:9px;
     background:var(--card-2);border:1px solid var(--line);border-radius:10px;
   }
+  .img-broken-tx{max-width:100%}
   .img-broken-dl{
     display:inline-flex;align-items:center;gap:5px;text-decoration:none;
-    font-size:12px;font-weight:600;color:var(--accent,#5b8def);
+    font-size:calc(12px * var(--tfs));font-weight:600;color:var(--accent,#5b8def);
     padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);
     cursor:pointer;
   }
@@ -5186,7 +5187,11 @@
   function heicConvert(src, maxEdge) {
     if (heicCache.has(src)) return heicCache.get(src);
     var job = loadHeicLib().then(function (lib) {
-      return fetch(src).then(function (r) {
+      // 带时间戳绕过旧版 Service Worker 对 /f/ 的 Cache API 命中：即便用户机器上的
+      // 老 sw.js 还缓存着失败响应，这里换个 URL 也能拿到服务端真字节（新 sw.js 已
+      // 把 /f/ 排除在 SW 缓存外，这里是给还没刷新 SW 的会话兜底）。
+      var fetchUrl = src + (src.indexOf('?') >= 0 ? '&' : '?') + '_hc=' + Date.now();
+      return fetch(fetchUrl, { cache: 'no-store' }).then(function (r) {
         if (!r.ok) throw new Error('原图读取失败');
         return r.arrayBuffer();
       }).then(function (buf) {
@@ -9409,6 +9414,15 @@
     row.appendChild(info);
     row.appendChild(retry);
     row.appendChild(x);
+
+    // 点附件主体 = 选它做插入锚点：在其后落一个文字块并聚焦，
+    // 接着打字/粘贴文件/点工具条都插到这里（缩略图与按钮各自 stopPropagation）。
+    row.tabIndex = -1;
+    row.title = '点击后可在它后面输入文字或插入文件';
+    row.onclick = function (e) {
+      if (e.target.closest('.blk-x, .blk-retry, .blk-thumb')) return;
+      insertTextAfter(b);
+    };
     b.refs = { row: row, sz: sz, bar: bar, fill: fill, retry: retry };
     return row;
   }
@@ -9821,6 +9835,25 @@
     else blocksEl.appendChild(b.el);
   }
 
+  /** 在某个附件块之后落一个可输入的文字块并聚焦：这样再打字、粘贴文件、
+   *  点工具条插入表情/分隔线，都会落到这个位置，实现「在文件中插入内容」。
+   *  紧邻的下一个块若已是空文字块就直接用它，不再多插一个空行。 */
+  function insertTextAfter(b) {
+    var i = compose.indexOf(b);
+    if (i < 0) return null;
+    var next = compose[i + 1];
+    if (next && next.type === 'text' && !next.el.value.trim()) {
+      next.el.focus();
+      return next;
+    }
+    var nb = newTextBlock();
+    insertBlockAt(nb, i + 1);
+    autoGrowEl(nb.el);
+    refreshPlaceholders();
+    nb.el.focus();
+    return nb;
+  }
+
   // 一次进输入区的附件上限：服务端暂存区上限 1200（MAX_STAGED），留余量避免整批上传后半截 429
   var MAX_ADD_FILES = 500;
 
@@ -9932,6 +9965,12 @@
     row.appendChild(retry);
     row.appendChild(detail);
     row.appendChild(x);
+    row.tabIndex = -1;
+    row.title = '点击后可在它后面输入文字或插入文件';
+    row.onclick = function (e) {
+      if (e.target.closest('.blk-x, .blk-retry, .blk-fdet')) return;
+      insertTextAfter(b);
+    };
     wrap.appendChild(row);
     wrap.appendChild(kids);
     b.el = wrap;

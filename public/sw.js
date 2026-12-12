@@ -2,7 +2,8 @@
 
 // 壳页面缓存：主机停止后刷新，靠它从缓存里把页面兜回来，再由页面内的
 // localStorage 快照 + 断线提示还原上一次的内容（配合前端的 B+C 离线策略）。
-const CACHE = 'xm-shell-v1';
+// v2：清掉 v1 里可能缓存的 /f/ 附件坏副本（HEIC 转码取不到真字节的根因）
+const CACHE = 'xm-shell-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -44,6 +45,12 @@ self.addEventListener('fetch', (event) => {
   // 第三方解码库（libheif 等，体积大且按需加载）：始终走网络，不进缓存。
   // 缓存优先会让库一旦更新就永远读到旧副本，也会把 2MB 的 wasm 长期占着缓存。
   if (url.pathname.startsWith('/vendor/')) return;
+
+  // 附件字节（/f/ 文件、/a/ 头像）始终走网络。它们是“活的”内容：同一 URL 可能
+  // 在文件重传后换内容，而响应头带 immutable，一旦被 Cache API 存下旧/坏副本，
+  // HEIC 兜底里的 fetch() 就会永远拿到它 → 明明输入区能解码，发出去却一直显示
+  // “不支持预览”。交给浏览器自己的 HTTP 缓存即可，别再套一层 SW 缓存。
+  if (url.pathname.startsWith('/f/') || url.pathname.startsWith('/a/')) return;
 
   // 静态资源：缓存优先
   event.respondWith((async () => {
