@@ -2278,13 +2278,15 @@
   .feed.lay-masonry.cols-narrow .card.sz-l .img-broken,
   .feed.lay-masonry.cols-narrow .card.sz-l .shot-names{margin-left:9px;margin-right:9px}
   .img-broken-tx{max-width:100%}
+  /* 跟文件行的 .dl 下载按钮同一套外观（含 hover 实色白字），并靠右对齐 */
   .img-broken-dl{
-    display:inline-flex;align-items:center;gap:5px;text-decoration:none;
-    font-size:calc(12px * var(--tfs));font-weight:600;color:var(--accent,#5b8def);
-    padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);
-    cursor:pointer;
+    align-self:flex-end;flex:none;height:32px;padding:0 12px;border-radius:9px;
+    background:var(--card-2);border:1px solid var(--line);color:var(--sub);
+    font-size:12.5px;font-weight:600;text-decoration:none;
+    display:inline-flex;align-items:center;gap:5px;transition:.15s;cursor:pointer;
   }
-  .img-broken-dl:hover{background:var(--card-2);border-color:var(--accent,#5b8def)}
+  .img-broken-dl:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+  .img-broken-dl svg{width:13px;height:13px;flex:none}
   .thumb.img-broken-thumb{object-fit:contain;padding:6px;background:var(--line-soft)}
 
   /* ---- 信息流布局：默认 / 简略详情 / 双列交错 / 三列交错 ---- */
@@ -5266,15 +5268,24 @@
   }
   /** 统一给图片元素设源：HEIC 优先用服务端转好的普通图片；
    *  服务端还是旧版（没这个接口）时退回 /f/ 原图 + 前端 wasm 转码。 */
+  /** 直接把某个源转码后显示。别再靠「设 src → 等 onerror → 再转」这条链：
+   *  HEIC 浏览器必解不了，失败事件可能在 onerror 挂上之前就派发了，图会直接空掉。 */
+  function heicApply(img, src, name, onFail, maxEdge, part) {
+    var heic = HEIC_RE.test(String(name || '')) ||
+      /\b(heic|heif)\b/i.test(String((part && (part.mime || part.type)) || ''));
+    if (!heic) { if (onFail) onFail(); return; }
+    heicConvert(src, maxEdge || 1440).then(function (url) {
+      if (img.isConnected) img.src = url;
+      else URL.revokeObjectURL(url);                    // 图已被移除，别泄漏 blob
+    }).catch(function () { if (onFail) onFail(); });
+  }
   function setPartImage(img, p, edge, onFail) {
     var raw = '/f/' + encodeURIComponent(p.fid || '') + '?cid=' + encodeURIComponent(state.cid);
     var thumb = thumbSrc(p, edge);
     img.onerror = function () {
       img.onerror = null;
-      if (thumb) {
-        img.src = raw;                                  // 老服务端兜底：原图 + 前端解码
-        heicGuard(img, p.name, onFail, edge, p);
-      } else if (onFail) onFail();
+      if (thumb) heicApply(img, raw, p.name, onFail, edge, p);  // 老服务端没缩略图接口 → 前端直接转原图
+      else if (onFail) onFail();
     };
     img.src = thumb || raw;
   }
@@ -5283,10 +5294,8 @@
     var preview = g.preview || g.src;
     img.onerror = function () {
       img.onerror = null;
-      if (preview !== g.src) {
-        img.src = g.src;
-        heicGuard(img, g.name, onFail, 1920, g);
-      } else if (onFail) onFail();
+      if (preview !== g.src) heicApply(img, g.src, g.name, onFail, 1920, g);
+      else if (onFail) onFail();
     };
     img.src = preview;
   }
@@ -5307,7 +5316,7 @@
     dl.className = 'img-broken-dl';
     dl.href = '/f/' + encodeURIComponent(p.fid || '') + '?dl=1&cid=' + encodeURIComponent(state.cid);
     if (p.name) dl.setAttribute('download', p.name);
-    dl.textContent = '下载原图';
+    dl.innerHTML = IDL + '<span>下载原图</span>';
     dl.title = '下载原图：' + (p.name || '图片');
     dl.onclick = function (e) {
       e.stopPropagation();
