@@ -8685,8 +8685,8 @@
     }
   }
 
-  /** 交错视图：卡片按发送时间轮流放进第 1/2/3 个列容器，从上往下自然堆叠。
-      列高完全由内容撑开，脚本里不测量、更不写死任何高度。
+  /** 交错视图：卡片按时间顺序依次放进「当前最轻」的列容器，从上往下自然堆叠。
+      列高完全由内容撑开，脚本里不量真实像素、更不写死任何高度。
       上一版用 1px 细行网格 + 手动写 feed.style.height 兜底，有两种致命表现：
       ① 写出的高度一旦比真实内容矮，页面就没有可滚空间；
       ② 每次重排先把高度清空，文档瞬间变矮，浏览器会把 scrollY 夹回 0，
@@ -8750,11 +8750,19 @@
         cols.push(d);
       }
     }
-    // 第 i 张卡进第 i%n 列、列内第 floor(i/n) 位。已经就位的不动 DOM，
-    // 否则每次轮询都把整片卡片搬一遍，滚动位置和图片加载都会跟着抖。
-    feedCards.forEach(function (el, i) {
-      var target = cols[i % n];
-      var want = Math.floor(i / n);
+    // 下一张卡进「当前最轻」的列，而不是机械地 i % n：
+    // 连续几条高图卡都落在同一列时，另一列会提前结束，底部留下大块单侧空白。
+    // 权重用 applyLayoutClasses 已经算好的尺寸档（有图 sz-l / 长文或文件 sz-m / 短句 sz-s），
+    // 不去量 DOM、不写死像素高度。贪心对前缀稳定：底部追加更早的消息时，
+    // 上面已经分好的列不会重排，轮询也不会把整片卡片搬来搬去。
+    var loads = [], slots = [];
+    for (var w = 0; w < n; w++) { loads.push(0); slots.push(0); }
+    feedCards.forEach(function (el) {
+      var c = 0;
+      for (var k = 1; k < n; k++) if (loads[k] < loads[c]) c = k;
+      loads[c] += el.classList.contains('sz-l') ? 3 : (el.classList.contains('sz-m') ? 2 : 1);
+      var target = cols[c];
+      var want = slots[c]++;
       if (target.children[want] === el) return;
       target.insertBefore(el, target.children[want] || null);
     });
@@ -8826,12 +8834,15 @@
       if (!seen.has(id)) { el.remove(); nodes.delete(id); }
     });
     applyLayoutClasses();
-    // 卡片顺序就是时间顺序，交错视图按这个顺序轮流分列。
-    // 交错视图下不再把卡片先塞回 feed 顶层再搬进列 —— 少一次「搬出又搬回」，
-    // 文档高度不会在重排过程中忽高忽低，滚动位置和图片加载都不会抖。
+    // 卡片顺序就是时间顺序，交错视图按这个顺序依次投进最轻的列。
+    // 复用节点时先统一收进 frag 再一次性接回 feed，减少逐个搬 DOM 的次数。
     feedCards = shown.map(function (it) { return nodes.get(it.id); }).filter(Boolean);
-    if (feed.classList.contains('lay-masonry')) syncMasonry();
-    else { feed.appendChild(frag); syncMasonry(); }
+    // 卡片必须先接回文档再做分列：syncMasonry() 开头读 feedWidth() 会强制布局，
+    // 若那一刻卡片还全在游离的 frag 里，文档高度瞬间归零，浏览器把 scrollY 夹到 0 ——
+    // 表现就是「滚到快到底、加载更早一触发，滚动条突然回顶部」。
+    // 前面拼 frag 只是为了复用旧节点时不必逐个搬 DOM，不能让它跨过这次布局读取。
+    feed.appendChild(frag);
+    syncMasonry();
 
     fresh.forEach(maybeClamp);
     updateExpandHints();
