@@ -8685,8 +8685,8 @@
     }
   }
 
-  /** 交错视图：卡片按时间顺序依次放进「当前最轻」的列容器，从上往下自然堆叠。
-      列高完全由内容撑开，脚本里不量真实像素、更不写死任何高度。
+  /** 交错视图：卡片按时间顺序依次放进「当前最矮」的列容器，从上往下自然堆叠。
+      列高完全由内容撑开：只读取卡片高度决定去向，不写死任何高度、不改卡片自身尺寸。
       上一版用 1px 细行网格 + 手动写 feed.style.height 兜底，有两种致命表现：
       ① 写出的高度一旦比真实内容矮，页面就没有可滚空间；
       ② 每次重排先把高度清空，文档瞬间变矮，浏览器会把 scrollY 夹回 0，
@@ -8750,17 +8750,23 @@
         cols.push(d);
       }
     }
-    // 下一张卡进「当前最轻」的列，而不是机械地 i % n：
+    // 下一张卡进「当前最矮」的列，而不是机械地 i % n：
     // 连续几条高图卡都落在同一列时，另一列会提前结束，底部留下大块单侧空白。
-    // 权重用 applyLayoutClasses 已经算好的尺寸档（有图 sz-l / 长文或文件 sz-m / 短句 sz-s），
-    // 不去量 DOM、不写死像素高度。贪心对前缀稳定：底部追加更早的消息时，
-    // 上面已经分好的列不会重排，轮询也不会把整片卡片搬来搬去。
+    // 高度一次性先读齐再统一搬节点（读/写交替会反复触发同步布局）。卡片此刻都已接回
+    // 文档，读 offsetHeight 不会再触发「文档高度归零 → 滚动条弹回顶部」。
+    // 图片还没解码出来时高度会偏小，按尺寸档给个下限兜住：有图 sz-l 240、长文/文件 sz-m 140、短句 sz-s 80。
+    // 不写死列高，也不给卡片设固定高度；只拿测得的高度决定投进哪一列。
+    var heights = feedCards.map(function (el) {
+      var floor = el.classList.contains('sz-l') ? 240 : (el.classList.contains('sz-m') ? 140 : 80);
+      var h = el.offsetHeight;
+      return h > floor ? h : floor;
+    });
     var loads = [], slots = [];
     for (var w = 0; w < n; w++) { loads.push(0); slots.push(0); }
-    feedCards.forEach(function (el) {
+    feedCards.forEach(function (el, i) {
       var c = 0;
       for (var k = 1; k < n; k++) if (loads[k] < loads[c]) c = k;
-      loads[c] += el.classList.contains('sz-l') ? 3 : (el.classList.contains('sz-m') ? 2 : 1);
+      loads[c] += heights[i];
       var target = cols[c];
       var want = slots[c]++;
       if (target.children[want] === el) return;
