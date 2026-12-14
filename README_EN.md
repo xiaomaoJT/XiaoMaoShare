@@ -8,11 +8,11 @@
 
 ![XiaoMao Share · Features](docs/xm-intro-2-features.png)
 
-![XiaoMao Share · What's New in v2.8.0](docs/xm-intro-3-v2.8.0.png)
+![XiaoMao Share · What's New in v2.9.0](docs/xm-intro-3-v2.9.0.png)
 
 ![XiaoMao Share · Identity, Permissions, and Architecture](docs/xm-intro-4-architecture.png)
 
-> Current version: **v2.8.6** · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+> Current version: **v2.9.0** · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 <p align="center">
   <a href="https://hub.xerj.org/contributors/xiaomaoJT">
@@ -131,6 +131,9 @@ Zero dependencies — just `server.js` + one HTML page.
 - **Batch download as ZIP**: check multiple items and generate a `zip` download with one click (implemented server-side, with UTF-8 support for Chinese filenames)
 - All data stays in the local `data/` directory and never leaves the LAN
 - **Desktop app (optional)**: an Electron shell where one process wears two hats — act as the host yourself (closing the window doesn't stop the service), or open a window to connect to someone else's host as a client
+- **Full HEIC / HEIF support**: HEIC photos from iPhones are converted to JPEG on the sending side (4096px longest edge, 0.92 quality), so recipients need no decoding support — not even when the host machine runs software that encrypts files by extension. Fake HEIC files (encrypted shells, warning pages, truncated files) are rejected as soon as they're added. Already-sent HEIC messages get JPEG thumbnails from the host server, with a "download original" link and a clear reason if preview fails
+- **Height-balanced columns**: wide-screen two- and three-column views place cards into the shortest column based on measured height instead of taking turns by count — no more one long column with a big empty gap beside it, and lazy loading no longer snaps the scroll position back to the top
+- **No broken-image flash**: thumbnails stay hidden until decoded, then fade in — no brief broken-image icon or filename, while cached images still show correctly
 
 ## Client Capabilities Overview
 
@@ -1056,7 +1059,7 @@ No. Files and the index are all in `data/`, so the content is still there after 
 
 A small tool for personal use. Accounts + passwords serve to "tell people apart" — security still relies on the premise that the LAN itself is trusted: HTTPS is optional with a self-signed certificate, and there is no rate limiting or audit logging. Do not expose it directly to the public internet.
 
-For the version history and changes in each release, see [CHANGELOG.md](CHANGELOG.md); current version: **v2.8.6**.
+For the version history and changes in each release, see [CHANGELOG.md](CHANGELOG.md); current version: **v2.9.0**.
 
 ## License
 

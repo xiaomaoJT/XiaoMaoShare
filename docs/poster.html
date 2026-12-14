@@ -195,7 +195,7 @@
     <div class="logo"><img src="assets/logo.gif" alt=""></div>
     <div>
       <div class="brandname"><em>XM</em> 互传</div>
-      <div class="brandsub">局域网互传系统 · v2.8.0 说明</div>
+      <div class="brandsub">局域网互传系统 · v2.9.0 说明</div>
     </div>
   </div>
 
@@ -382,26 +382,26 @@
 
   <div class="sect">
     <div class="sect-head">
-      <h2>本次更新<span class="ver-tag">v2.8.0</span></h2>
-      <p>三种页面布局任选：侧边栏、输入置底、宽屏四列，把屏幕真正用起来</p>
+      <h2>本次更新<span class="ver-tag">v2.9.0</span></h2>
+      <p>HEIC 全链路兼容，多列按高度分列，长列表滚动不再弹回</p>
     </div>
     <div class="rule"></div>
 
     <div class="feats">
       <div class="feat warm">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l4.5-4.5 3.5 3.5 3-3L20 17"/></svg></div>
+        <h4>HEIC 彻底兼容</h4>
+        <p>发送端就转成 JPEG，主机装了透明加密软件也不影响；假 HEIC 添加时直接拦掉，已发出的历史 HEIC 由服务端出缩略图。</p>
+      </div>
+      <div class="feat">
         <div class="ico"><svg viewBox="0 0 24 24"><rect x="2.8" y="4" width="5" height="16" rx="1.6"/><rect x="10" y="4" width="11" height="7" rx="1.8"/><rect x="10" y="13" width="11" height="7" rx="1.8"/></svg></div>
-        <h4>三种页面布局</h4>
-        <p>默认、输入置底、左侧竖排菜单任选一处。侧边栏把入口收进 76px 竖栏，顶栏整条撤掉；窄屏自动降级回默认，偏好不会丢。</p>
+        <h4>多列按高度分列</h4>
+        <p>双列、三列按卡片实测高度投进最矮的一列，底部不再一侧空一大块；滚到底触发懒加载，滚动位置也不再弹回顶部。</p>
       </div>
       <div class="feat">
-        <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M13 4v16M18 4v16"/></svg></div>
-        <h4>宽屏真正用满</h4>
-        <p>内容上限放宽到 1280px，多列视图按容器宽度自适应；顶栏、信息流与输入区左右对齐，两侧仍留呼吸区，不把卡片拉成超长行。</p>
-      </div>
-      <div class="feat">
-        <div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></div>
-        <h4>外观一处调</h4>
-        <p>六款主色调按主题自动换对比色；字号、主色、布局都只记在本机。窄列、手柄、工具条一起收过一遍，小窗也读得清。</p>
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0l-4-4m4 4l4-4M4 19h16"/></svg></div>
+        <h4>看图不再闪烁</h4>
+        <p>缩略图先隐藏、解码成功才淡入，不再闪一下破图图标和文件名。输入区按光标插附件、整区全选也一并补齐。</p>
       </div>
     </div>
   </div>
@@ -465,7 +465,7 @@
     </div>
     <div class="sign">
       <b><em>XM</em> 互传 <span style="display:inline;font-size:12px;color:var(--faint);font-weight:500">轻量 · 够快 · 不外传</span></b>
-      <span>v2.8.0 · github.com/xiaomaoJT/XiaoMaoShare</span>
+      <span>v2.9.0 · github.com/xiaomaoJT/XiaoMaoShare</span>
       <span>Telegram 频道 · t.me/ListenToMao</span>
     </div>
   </div>
