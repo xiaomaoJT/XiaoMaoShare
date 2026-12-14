@@ -2782,8 +2782,13 @@
   .to-top svg{width:22px;height:22px;display:block}
   .to-top[hidden]{display:none}
 
+  /* 一键收起：与回到顶部同组，只在有内容被展开时才出现 */
+  .collapse-all{bottom:calc(72px + env(safe-area-inset-bottom))}
+  .collapse-all svg{width:19px;height:19px}
+
   @media (max-width:720px){
     .to-top{width:40px;height:40px;right:12px}
+    .collapse-all{bottom:calc(66px + env(safe-area-inset-bottom))}
   }
 
   /* ============================================================
@@ -3278,6 +3283,7 @@
 
   <section class="feed" id="feed"></section>
   <button id="toTop" class="to-top" hidden type="button" aria-label="回到顶部" title="回到顶部"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg></button>
+  <button id="collapseAll" class="to-top collapse-all" hidden type="button" aria-label="收起所有展开的内容" title="收起所有展开的内容"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M12 9v9"/><path d="M8 14l4 4 4-4"/></svg></button>
 </main>
 
 <footer class="foot">
@@ -6388,6 +6394,7 @@
       // 补充说明是异步追加的，收起这一刻按当前实际内容重写提示，条数才不会过期
       if (el.classList.contains('collapsed')) updateCollapsedNoteLabel(el);
       updateExpandHints();
+      syncCollapseAllBtn();
     });
     meta.appendChild(ava); meta.appendChild(who);
     if (it.to && it.to.length) {
@@ -6510,6 +6517,7 @@
     selBar.hidden = !on;
     selBtn.classList.toggle('on', on);
     selBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    syncCollapseAllBtn();   // 批量选择模式下展开入口已被 CSS 隐藏，收起按钮也一起让位
     var selTxt = $('selBtnTxt');
     if (selTxt) selTxt.textContent = on ? '退出选择' : '批量选择';
     selBtn.title = on ? '退出选择' : '批量选择';
@@ -6525,7 +6533,7 @@
     updateSelBar();
   }
   /** 简略 / 交错视图：点底部胶囊就地完整展开（正文、多图、文件、补充全放开），再点胶囊收起 */
-  function toggleCardExpand(el) {
+  function toggleCardExpand(el, skipLayout) {
     if (!el || state.pickMode || view.layout === 'default') return;
     var on = !el.classList.contains('expanded');
     el.classList.toggle('expanded', on);
@@ -6540,9 +6548,11 @@
       el._expandWasCollapsed = false;
     }
     if (!on) updateExpandHints();
+    syncCollapseAllBtn();
     // 展开会改变卡片高度；不立即重排的话，网格高度还是旧值，
     // 内容会溢出容器、页面高度也算错，表现就是「往下滚不动」。
-    syncMasonry();
+    // 批量收起时由 collapseAllExpanded 最后统一重排，避免逐张强制布局。
+    if (!skipLayout) syncMasonry();
   }
   /** 收起态提示按当前实际内容重写（补充说明会异步追加，不能在建卡时写死） */
   function updateCollapsedNoteLabel(el) {
@@ -6587,6 +6597,55 @@
       }
       el.classList.toggle('can-expand', cut);
     });
+  }
+  /** 是否还有「被用户展开」的内容。四种展开态的状态来源不同，统一在这里判。 */
+  function anyExpanded() {
+    var on = false;
+    nodes.forEach(function (el) {
+      if (on || !el.isConnected) return;
+      if (el.classList.contains('expanded')) { on = true; return; }
+      // maybeClamp 只在长文上生成 .more，按钮文案「收起」才是展开态；短文没有 .more
+      var more = el.querySelector('.text-body + .more');
+      if (more && more.textContent === '收起') { on = true; return; }
+      var nw = el._notes;
+      if (nw && nw.classList.contains('notes-collapsible') && nw._notesOpen) { on = true; return; }
+      if (el.querySelector('.msg-folder .mf-kids:not([hidden])')) on = true;
+    });
+    return on;
+  }
+  function syncCollapseAllBtn() {
+    var b = $('collapseAll');
+    if (b) b.hidden = document.body.classList.contains('picking') || !anyExpanded();
+  }
+  /** 一键收起：每条都走自己的复位路径，否则按钮文案会和真实状态脱节 */
+  function collapseAllExpanded() {
+    nodes.forEach(function (el) {
+      if (!el.isConnected) return;
+      if (el.classList.contains('expanded')) toggleCardExpand(el, true);
+      resetClamp(el);
+      var nw = el._notes;
+      // 不可折叠的补充本来就该全露，不能给它加 .notes-collapsed（会藏掉第 2 条起）
+      if (nw && nw._notesOpen && nw.classList.contains('notes-collapsible')) {
+        nw._notesOpen = false;
+        nw.classList.add('notes-collapsed');
+        if (nw._refreshMore) nw._refreshMore();
+      }
+      el.querySelectorAll('.msg-folder').forEach(function (f) {
+        var kids = f.querySelector('.mf-kids');
+        var tog = f.querySelector('.mf-tog');
+        if (!kids) return;
+        kids.hidden = true;
+        if (tog) tog.textContent = '展开';
+        // 闭包里那份副本不清的话，之后再展开某个文件夹会把旧状态写回 sessionStorage
+        if (f._folderOpenMap) Object.keys(f._folderOpenMap).forEach(function (k) { delete f._folderOpenMap[k]; });
+      });
+    });
+    // 文件夹展开态存在 sessionStorage，不清的话卡片重建后又会自己弹开
+    try { sessionStorage.removeItem('xm.folderOpen'); } catch (e) {}
+    // 高度一次性变矮后统一重排；卡片始终在文档里，读布局不会再触发滚动夹取
+    syncMasonry();
+    syncCollapseAllBtn();
+    toast('已收起所有展开内容');
   }
   function updateSelBar() {
     var n = state.picked.size;
@@ -6700,6 +6759,7 @@
         open = !open;
         body.classList.toggle('clamp', !open);
         btn.textContent = open ? '收起' : '展开全文';
+        syncCollapseAllBtn();
       };
       // 卡片收起 / 展开时调用：把这段正文打回默认折叠状态，按钮文案一起复位
       body._resetClamp = function () {
@@ -6803,6 +6863,7 @@
     function buildFolderGroup(dir, grp) {
       var wrap = document.createElement('div');
       wrap.className = 'msg-folder bnode';
+      wrap._folderOpenMap = openMap;   // 一键收起要连这张卡片的闭包状态一起清
       var bar = document.createElement('div');
       bar.className = 'mf-bar';
       var head = document.createElement('button');
@@ -6841,6 +6902,7 @@
         openMap[key] = !openMap[key];
         try { sessionStorage.setItem(FOLDER_OPEN_KEY, JSON.stringify(openMap)); } catch (err) {}
         paint();
+        syncCollapseAllBtn();
       }
       head.onclick = function (e) { e.stopPropagation(); toggle(); };
       foot.onclick = function (e) { e.stopPropagation(); toggle(); };
@@ -7587,6 +7649,7 @@
             ? '▴ 收起补充'
             : '▾ 展开全部 ' + notes.length + ' 条补充';
         }
+        wrap._refreshMore = refreshMoreLabel;   // 一键收起时复用，避免文案与状态脱节
         refreshMoreLabel();
         more.onclick = function (e) {
           e.stopPropagation();
@@ -7594,6 +7657,7 @@
           wrap.classList.toggle('notes-collapsed', !wrap._notesOpen);
           refreshMoreLabel();
           syncMasonry();
+          syncCollapseAllBtn();
         };
         wrap.appendChild(more);
       }
@@ -8889,6 +8953,7 @@
     }
     renderMore(list.length, shown.length);
     syncMasonry();
+    syncCollapseAllBtn();
   }
 
   function setFilter(f) {
@@ -13255,6 +13320,9 @@
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   if (toTop) toTop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  var collapseAll = $('collapseAll');
+  if (collapseAll) collapseAll.addEventListener('click', collapseAllExpanded);
+  syncCollapseAllBtn();
   onScroll();
 
   // 按发送人筛选（图标按钮 + 弹出面板）
