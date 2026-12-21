@@ -6312,6 +6312,15 @@
     return Math.floor(h / 24) + ' 天';
   }
 
+  // 卡片按钮不能缓存文字：编辑后只更新 el._it 和正文，复制 / 引用要现取最新对象。
+  function itemTexts(item) {
+    var ps = Array.isArray(item && item.parts) && item.parts.length
+      ? item.parts
+      : ((item && item.text) ? [{ kind: 'text', text: item.text }] : []);
+    return ps.filter(function (p) { return p.kind === 'text'; })
+             .map(function (p) { return p.text || ''; });
+  }
+
   function makeCard(it) {
     var el = document.createElement('article');
     el.className = 'card' + (it.pinned ? ' is-pinned' : '');
@@ -6345,13 +6354,17 @@
     var parts = Array.isArray(it.parts) && it.parts.length
       ? it.parts
       : (it.text ? [{ kind: 'text', text: it.text }] : []);
-    var texts = parts.filter(function (p) { return p.kind === 'text'; }).map(function (p) { return p.text; });
+    var texts = itemTexts(it);
     var imgParts = parts.filter(function (p) { return p.kind === 'image'; });
 
     if (texts.length) {
       var cbtn = document.createElement('button');
       cbtn.className = 'icon'; cbtn.innerHTML = ICOPY; cbtn.title = '复制文字';
-      cbtn.onclick = function () { copyText(texts.join('\n\n')); markRead(it); };
+      cbtn.onclick = function () {
+        var cur = el._it || it;
+        copyText(itemTexts(cur).join('\n\n'));
+        markRead(cur);
+      };
       acts.appendChild(cbtn);
     }
     if (canDelete(it)) {
@@ -6378,7 +6391,7 @@
     {
       var qbtn = document.createElement('button');
       qbtn.className = 'icon'; qbtn.innerHTML = IQUOTE; qbtn.title = '引用这条消息';
-      qbtn.onclick = function (e) { e.stopPropagation(); startQuote(it); };
+      qbtn.onclick = function (e) { e.stopPropagation(); startQuote(el._it || it); };
       acts.appendChild(qbtn);
     }
 
