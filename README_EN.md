@@ -12,7 +12,7 @@
 
 ![XiaoMao Share · Identity, Permissions, and Architecture](docs/xm-intro-4-architecture.png)
 
-> Current version: **v2.9.1** · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+> Current version: **v2.9.2** · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 <p align="center">
   <a href="https://hub.xerj.org/contributors/xiaomaoJT">
@@ -166,7 +166,7 @@ The five capability groups are arranged in order of use, with a dedicated sectio
 | **Offline and notifications** | HTTPS + SW keep the page shell alive, so it still refreshes when the host is down; the desktop main process delivers system notifications uniformly, and the floating ball sends files by drag-and-drop | [Offline and PWA](#add-to-home-screen-on-mobile-pwa) · [Desktop](#desktop-app-electron-host-and-client-side-by-side) |
 | **Desktop window experience** | immersive title bar, Win11 rounded corners, tray persistence so closing the window doesn't stop the service, sticky input bar, immersive floating scrollbar | [Desktop](#desktop-app-electron-host-and-client-side-by-side) |
 
-> **How resumable chunked uploads stay compatible with older hosts**: files over 8MB are automatically split into 8MB chunks, and `/api/list`'s `caps.chunked` tells you whether the other side supports it; connecting to an unupgraded older host falls back to a whole-file upload. Progress is "bytes completed + bytes sent in the current chunk", only ever increases, and retries never rewind it to 0.
+> **How resumable chunked uploads stay compatible with older hosts**: files over 8MB are automatically split into 8MB chunks, and `/api/list`'s `caps.chunked` tells you whether the other side supports it; connecting to an unupgraded older host falls back to a whole-file upload. Progress is "bytes completed + bytes sent in the current chunk" and only ever increases. After a network interruption, hitting "Retry" first asks the host how many bytes of the same file are already on disk and resumes from there (progress resumes from that percentage too) instead of restarting the whole file; if the checkpoint was cleaned up after 60 seconds or the query fails, it automatically falls back to a full re-upload.
 
 > **Selection bloom across clients**: on the web, the page comes from the host, so a host upgrade plus refresh is all it takes; the desktop "Connect to another host" window shows the page served by the other side, and the app injects the same effect into the bundle, so the other side doesn't need an upgrade. Safari / WebKit sync via polling during the gesture and work just as well; when the system has "Reduce motion" enabled, the flower simply appears.
 
@@ -1060,7 +1060,7 @@ No. Files and the index are all in `data/`, so the content is still there after 
 
 A small tool for personal use. Accounts + passwords serve to "tell people apart" — security still relies on the premise that the LAN itself is trusted: HTTPS is optional with a self-signed certificate, and there is no rate limiting or audit logging. Do not expose it directly to the public internet.
 
-For the version history and changes in each release, see [CHANGELOG.md](CHANGELOG.md); current version: **v2.9.1**.
+For the version history and changes in each release, see [CHANGELOG.md](CHANGELOG.md); current version: **v2.9.2**.
 
 ## License
 

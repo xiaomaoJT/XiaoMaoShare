@@ -3417,6 +3417,23 @@ const onRequest = (req, res) => {
     return;
   }
 
+  // 分片断点查询：发送端 failure 后重试前先问一句，同一 uid 的半成品还在不在、
+  // 已经落了多少字节。存在才用同一 uid 从 got 续传，否则老老实实整份重传。
+  // got 以磁盘实际字节为准（u.got 是「收到」的字节，aborted 时可能比真正落盘的多），
+  // 续传起点只能往回退、不能跳过没落盘的字节，否则文件会缺字节。
+  if (method === 'GET' && pathname === '/api/upload/status') {
+    const uid = String(url.searchParams.get('uid') || '').replace(/[^\w-]/g, '').slice(0, 64);
+    const u = uid && uploads.get(uid);
+    let disk = 0;
+    if (u && u.file) {
+      try { disk = fs.statSync(path.join(FILES_DIR, u.file)).size; } catch (e) {}
+    }
+    if (!u || !u.file || !disk) return json(res, 200, { exists: false });
+    const got = Math.min(u.got || 0, disk);
+    json(res, 200, { exists: true, got, total: u.size || 0, name: u.name || '' });
+    return;
+  }
+
   // 发送端删除/取消上传：立刻撤掉「收」列表里的进度并删掉半成品，
   // 否则中止的文件会一直挂在对方界面上（原来只靠 60s/10min 超时兜底）
   if (pathname === '/api/upload/cancel') {
