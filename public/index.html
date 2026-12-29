@@ -2552,11 +2552,16 @@
   :root[data-theme="glass"] .limit-box,
   :root[data-theme="glass"] .note-box{background:var(--fill)}
 
-  /* ---- 内容块放大查看：宽弹窗，卡片自带头部与操作栏，底部常驻「关闭」按钮 ---- */
-  .dlg.card-view{max-width:min(860px,calc(100vw - 36px));padding:14px;border-radius:14px;position:relative;overflow:hidden}
+  /* ---- 内容块放大查看：宽弹窗，右上角独立关闭图标，卡片自带头部与操作栏 ---- */
+  .dlg.card-view{max-width:min(860px,calc(100vw - 36px));padding:44px 14px 14px;border-radius:14px;position:relative;overflow:hidden}
   .dlg.card-view .dlg-acts:empty{display:none}
-  .dlg.card-view .dlg-acts{margin-top:10px}
-  .dlg.card-view .dlg-acts .btn{min-width:92px;height:36px;font-size:13px}
+  .cv-close{
+    position:absolute;top:10px;right:10px;z-index:3;width:30px;height:30px;border-radius:9px;
+    border:1px solid var(--line);background:var(--card-2);color:var(--sub);cursor:pointer;
+    display:grid;place-items:center;transition:background .15s,color .15s,border-color .15s;
+  }
+  .cv-close:hover{background:var(--fill);color:var(--text);border-color:var(--accent)}
+  .cv-close svg{width:16px;height:16px;display:block}
   /* 藏掉系统滚动条，改用贴右边的小圆角细条：系统悬浮条两头圆角太大、还离右边一截 */
   .dlg.card-view .dlg-body{margin:0;padding:0;scrollbar-width:none}
   .dlg.card-view .dlg-body::-webkit-scrollbar{display:none}
@@ -2564,7 +2569,7 @@
   /* 弹窗里 hover 不稳定，操作按钮常驻可见；同条的「放大查看」入口没必要再显示 */
   .dlg.card-view .acts{opacity:1}
   .dlg.card-view .zmbtn{display:none}
-  .cv-sb{position:absolute;top:6px;right:2px;bottom:60px;width:6px;z-index:2;display:none;pointer-events:none}
+  .cv-sb{position:absolute;top:48px;right:2px;bottom:6px;width:6px;z-index:2;display:none;pointer-events:none}
   .cv-sb b{
     position:absolute;top:0;right:0;width:5px;border-radius:3px;background:var(--sb-thumb);
     pointer-events:auto;cursor:default;touch-action:none;transition:background-color .18s ease;
@@ -3742,6 +3747,7 @@
   var ICOPY = svgIcon('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>');
   // 放大查看：四角外扩，点开后弹窗里重建完整卡片，保留这条消息的全部交互能力
   var IEXPAND = svgIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/>', 1.9);
+  var ICLOSE = svgIcon('<path d="M6 6l12 12M18 6L6 18"/>', 2);
   // 两台设备用一根线连起来 = 设备互联（本机当主机，同时能连别人）
   var ILINK = svgIcon('<rect x="2.6" y="3.6" width="7.2" height="7.2" rx="1.9"/><rect x="14.2" y="13.2" width="7.2" height="7.2" rx="1.9"/><path d="M9.8 7.2h3.4a2 2 0 0 1 2 2v4"/><path d="M4.6 13.2v4.2a2 2 0 0 0 2 2h4.4"/>', 1.9);
   var IDEL = svgIcon('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>');
@@ -4192,9 +4198,18 @@
         box.addEventListener('scroll', syncFade, { passive: true, capture: true });
         setTimeout(syncFade, 60);
 
-        // 放大查看弹窗：自绘贴右细滚动条，圆角收小到 3px，不占内容宽度
+        // 放大查看弹窗：右上角独立关闭图标 + 自绘贴右细滚动条，圆角收小到 3px
         var cvRO = null;
         if (opt.cardView) {
+          var cvClose = document.createElement('button');
+          cvClose.type = 'button';
+          cvClose.className = 'cv-close';
+          cvClose.title = '关闭';
+          cvClose.setAttribute('aria-label', '关闭');
+          cvClose.innerHTML = ICLOSE;
+          cvClose.onclick = function () { finish(null); };
+          card.appendChild(cvClose);
+
           var cvSb = document.createElement('div');
           cvSb.className = 'cv-sb';
           var cvThumb = document.createElement('b');
@@ -6642,7 +6657,7 @@
       var state = { id: it.id, box: box, el: el, sig: JSON.stringify(it), close: null };
       Dialog.open({
         body: box,
-        actions: [{ label: '关闭', value: null, kind: 'ghost' }],
+        actions: [],
         cardView: true,
         onReady: function (h) { state.close = h.close; }
       }).then(function () { if (cur === state) cur = null; });
