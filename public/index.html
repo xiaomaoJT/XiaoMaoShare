@@ -49,6 +49,7 @@
     --text:#14171c; --sub:#6b7484; --faint:#9aa3b2;
     --line:#e6e9ef; --line-soft:#eef1f6;
     --accent:#4c6ef5; --accent-rgb:76,110,245; --accent-soft:#eaefff; --brand:#e8562f;
+    --brand-soft:rgba(232,86,47,.10);
     --ok:#12b886; --danger:#e5484d;
     --header:rgba(255,255,255,.84);
     --shadow:0 1px 2px rgba(16,24,40,.04), 0 10px 28px -14px rgba(16,24,40,.22);
@@ -86,6 +87,7 @@
     --text:#f2f5fa; --sub:#a3aec1; --faint:#74839a;
     --line:#242c37; --line-soft:#1d242e;
     --accent:#6b8afd; --accent-rgb:107,138,253; --accent-soft:#1d2740;
+    --brand-soft:rgba(232,86,47,.18);
     --header:rgba(13,16,21,.80);
     --shadow:0 1px 2px rgba(0,0,0,.35), 0 10px 28px -14px rgba(0,0,0,.7);
     --shadow-sm:0 1px 2px rgba(0,0,0,.3);
@@ -840,7 +842,7 @@
   .pinbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
   /* 置顶徽标：所有人可见，让人一眼知道这条为什么在最上面 */
   .pin-tag{
-    font-size:9.5px;font-weight:700;color:var(--accent);background:var(--brand-soft);
+    font-size:9.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);
     padding:1.5px 5px;border-radius:5px;flex:none;letter-spacing:.2px;
   }
   /* 钉住的卡片加一道左侧色条，扫列表时更容易定位 */
@@ -1511,6 +1513,16 @@
     text-decoration:underline;text-underline-offset:3px;cursor:pointer;
   }
   .gate-link:hover{color:var(--text)}
+  /* 「已有账户登录」和「申请接入」是并列的两条入口，做成实心描边按钮，
+     别混在「重新输入 / 暂不登录」这类不显眼的文字链里 */
+  .gate-alt{
+    display:block;width:100%;height:44px;margin-top:12px;
+    border:1px solid var(--brand);border-radius:12px;
+    background:var(--brand-soft);color:var(--brand);
+    font:inherit;font-size:14px;font-weight:650;cursor:pointer;
+    transition:background .15s,color .15s,border-color .15s;
+  }
+  .gate-alt:hover{background:var(--brand);border-color:var(--brand);color:#fff}
 
   /* ---- 账户：登录选人 / 顶栏账户菜单 / 账户管理 ---- */
   .acc-list{margin-top:16px;display:flex;flex-direction:column;gap:6px;text-align:left;max-height:38vh;overflow:auto}
@@ -2458,7 +2470,8 @@
     box-shadow:var(--pill-shadow);
     -webkit-backdrop-filter:var(--pill-blur);backdrop-filter:var(--pill-blur);
   }
-  .feed:not(.lay-default) .card.expanded .collapse-top{display:inline-flex}
+  /* 默认视图展开长文 / 补充 / 文件夹后，同样在元信息行顶部给「收起」入口 */
+  .card.expanded .collapse-top{display:inline-flex}
   .collapse-top:hover{background:var(--pill-fill-hover);color:var(--pill-ink-hover)}
   .collapse-top svg{width:10px;height:10px;display:block}
   body.picking .expand-tip,body.picking .collapse-top{display:none!important}
@@ -4821,7 +4834,7 @@
       // 有账户的人不该被卡在这层：账户密码本身就是更强的凭据，输了直接进，不用等主设备同意
       var toLogin = document.createElement('button');
       toLogin.type = 'button';
-      toLogin.className = 'gate-link';
+      toLogin.className = 'gate-alt';
       toLogin.textContent = '已有账户？用账户名和密码登录';
       toLogin.onclick = function () { loginForm('', { mode: 'admit' }); };
       bodyEl.appendChild(toLogin);
@@ -4868,7 +4881,7 @@
       // 有账户的人不必等审批：账户密码本身就够了
       var toLogin = document.createElement('button');
       toLogin.type = 'button';
-      toLogin.className = 'gate-link';
+      toLogin.className = 'gate-alt';
       toLogin.textContent = '已有账户？用账户名和密码登录';
       toLogin.onclick = function () { loginForm('', { mode: 'admit' }); };
       bodyEl.appendChild(toLogin);
@@ -4902,7 +4915,7 @@
 
       var toLogin = document.createElement('button');
       toLogin.type = 'button';
-      toLogin.className = 'gate-link';
+      toLogin.className = 'gate-alt';
       toLogin.textContent = '已有账户？用账户名和密码登录';
       toLogin.onclick = function () { loginForm('', { mode: 'admit' }); };
       bodyEl.appendChild(toLogin);
@@ -6632,7 +6645,8 @@
     topCollapse.addEventListener('click', function (e) {
       e.stopPropagation();
       var r0 = el.getBoundingClientRect();
-      toggleCardExpand(el);
+      collapseCardContent(el);
+      if (view.layout !== 'default') syncMasonry();
       // 收起后卡片骤然变矮，把它的顶部拉回视野，免得视口停在半空找不到位置
       if (r0.top < 0 || r0.top > window.innerHeight - 80) {
         var y = window.scrollY + r0.top - 16;
@@ -6798,6 +6812,52 @@
     if (el) el.classList.toggle('sel', state.picked.has(id));
     updateSelBar();
   }
+  /** 单张卡片是否处于「用户展开」态：全文 / 补充 / 文件夹任一命中 */
+  function anyCardExpanded(el) {
+    var more = el.querySelector('.text-body + .more');
+    if (more && more.textContent === '收起') return true;
+    var nw = el._notes;
+    if (nw && nw.classList.contains('notes-collapsible') && nw._notesOpen) return true;
+    if (el.querySelector('.msg-folder .mf-kids:not([hidden])')) return true;
+    return false;
+  }
+  /** 默认视图没有整卡展开胶囊，用同一份判定给卡片挂 .expanded，
+      让元信息行顶部的「收起」在任意内容展开后才出现，并同步一键收起按钮 */
+  function syncCardExpanded(el) {
+    if (view.layout === 'default') el.classList.toggle('expanded', anyCardExpanded(el));
+    syncCollapseAllBtn();
+  }
+  /** 把单张卡片上所有展开态复位：全文 / 补充 / 文件夹；
+      非默认视图的整卡展开还要恢复之前的 collapsed 态与胶囊文案。 */
+  function collapseCardContent(el) {
+    if (el.classList.contains('expanded')) {
+      el.classList.remove('expanded');
+      if (view.layout !== 'default' && el._expandWasCollapsed) {
+        el.classList.add('collapsed');
+        el._expandWasCollapsed = false;
+      }
+      var tip = el.querySelector('.expand-tip');
+      if (tip) tip.textContent = '▾ 还有内容 · 点击展开';
+    }
+    resetClamp(el);
+    var nw = el._notes;
+    if (nw && nw._notesOpen && nw.classList.contains('notes-collapsible')) {
+      nw._notesOpen = false;
+      nw.classList.add('notes-collapsed');
+      if (nw._refreshMore) nw._refreshMore();
+    }
+    el.querySelectorAll('.msg-folder').forEach(function (f) {
+      var kids = f.querySelector('.mf-kids');
+      var tog = f.querySelector('.mf-tog');
+      if (!kids) return;
+      kids.hidden = true;
+      if (tog) tog.textContent = '展开';
+      // 闭包里那份副本不清的话，之后再展开某个文件夹会把旧状态写回 sessionStorage
+      if (f._folderOpenMap) Object.keys(f._folderOpenMap).forEach(function (k) { delete f._folderOpenMap[k]; });
+    });
+    if (view.layout !== 'default') updateExpandHints();
+    syncCollapseAllBtn();
+  }
   /** 简略 / 交错视图：点底部胶囊就地完整展开（正文、多图、文件、补充全放开），再点胶囊收起 */
   function toggleCardExpand(el, skipLayout) {
     if (!el || state.pickMode || view.layout === 'default') return;
@@ -6887,24 +6947,7 @@
   function collapseAllExpanded() {
     nodes.forEach(function (el) {
       if (!el.isConnected) return;
-      if (el.classList.contains('expanded')) toggleCardExpand(el, true);
-      resetClamp(el);
-      var nw = el._notes;
-      // 不可折叠的补充本来就该全露，不能给它加 .notes-collapsed（会藏掉第 2 条起）
-      if (nw && nw._notesOpen && nw.classList.contains('notes-collapsible')) {
-        nw._notesOpen = false;
-        nw.classList.add('notes-collapsed');
-        if (nw._refreshMore) nw._refreshMore();
-      }
-      el.querySelectorAll('.msg-folder').forEach(function (f) {
-        var kids = f.querySelector('.mf-kids');
-        var tog = f.querySelector('.mf-tog');
-        if (!kids) return;
-        kids.hidden = true;
-        if (tog) tog.textContent = '展开';
-        // 闭包里那份副本不清的话，之后再展开某个文件夹会把旧状态写回 sessionStorage
-        if (f._folderOpenMap) Object.keys(f._folderOpenMap).forEach(function (k) { delete f._folderOpenMap[k]; });
-      });
+      collapseCardContent(el);
     });
     // 文件夹展开态存在 sessionStorage，不清的话卡片重建后又会自己弹开
     try { sessionStorage.removeItem('xm.folderOpen'); } catch (e) {}
@@ -7025,7 +7068,7 @@
         open = !open;
         body.classList.toggle('clamp', !open);
         btn.textContent = open ? '收起' : '展开全文';
-        syncCollapseAllBtn();
+        syncCardExpanded(el);
       };
       // 卡片收起 / 展开时调用：把这段正文打回默认折叠状态，按钮文案一起复位
       body._resetClamp = function () {
@@ -7168,7 +7211,7 @@
         openMap[key] = !openMap[key];
         try { sessionStorage.setItem(FOLDER_OPEN_KEY, JSON.stringify(openMap)); } catch (err) {}
         paint();
-        syncCollapseAllBtn();
+        syncCardExpanded(el);
       }
       head.onclick = function (e) { e.stopPropagation(); toggle(); };
       foot.onclick = function (e) { e.stopPropagation(); toggle(); };
@@ -7384,6 +7427,7 @@
     if (el._it !== it) el._it = it;
     buildBody(el, it);
     maybeClamp(el);
+    syncCardExpanded(el);
     refreshEditedBadge(el, it);
   }
 
@@ -7923,7 +7967,7 @@
           wrap.classList.toggle('notes-collapsed', !wrap._notesOpen);
           refreshMoreLabel();
           syncMasonry();
-          syncCollapseAllBtn();
+          syncCardExpanded(el);
         };
         wrap.appendChild(more);
       }
@@ -8245,6 +8289,7 @@
           }
         }
         syncMasonry();
+        if (el) syncCardExpanded(el);
       }
       toast('已删除补充');
       poll(true);
@@ -8970,6 +9015,7 @@
     nodes.forEach(resetClamp);
     render(true);
     nodes.forEach(maybeClamp);
+    nodes.forEach(syncCardExpanded);
     // 必须等新布局的 DOM 生效后再量：上一布局的容器宽会把列数和提示带偏
     lastCols = colsFor(l.id);
     // 手动切布局时撤销上一次尚未播报的缩放提示，别过一会儿又冒出来
