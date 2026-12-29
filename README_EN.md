@@ -12,7 +12,7 @@
 
 ![XiaoMao Share · Identity, Permissions, and Architecture](docs/xm-intro-4-architecture.png)
 
-> Current version: **v2.9.13** · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+> Current version: **v2.9.14** · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 <p align="center">
   <a href="https://hub.xerj.org/contributors/xiaomaoJT">
@@ -1060,7 +1060,7 @@ No. Files and the index are all in `data/`, so the content is still there after 
 
 A small tool for personal use. Accounts + passwords serve to "tell people apart" — security still relies on the premise that the LAN itself is trusted: HTTPS is optional with a self-signed certificate, and there is no rate limiting or audit logging. Do not expose it directly to the public internet.
 
-For the version history and changes in each release, see [CHANGELOG.md](CHANGELOG.md); current version: **v2.9.13**.
+For the version history and changes in each release, see [CHANGELOG.md](CHANGELOG.md); current version: **v2.9.14**.
 
 ## License
 

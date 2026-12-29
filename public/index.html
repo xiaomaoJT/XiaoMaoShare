@@ -2472,6 +2472,8 @@
   }
   /* 默认视图展开长文 / 补充 / 文件夹后，同样在元信息行顶部给「收起」入口 */
   .card.expanded .collapse-top{display:inline-flex}
+  /* 整卡已被双击头像收起时，顶部「收起」让位给「已收起 · 点击展开」 */
+  .card.collapsed .collapse-top{display:none!important}
   .collapse-top:hover{background:var(--pill-fill-hover);color:var(--pill-ink-hover)}
   .collapse-top svg{width:10px;height:10px;display:block}
   body.picking .expand-tip,body.picking .collapse-top{display:none!important}
@@ -6561,16 +6563,10 @@
     ava.title = '双击收起 / 展开这条消息';
     ava.addEventListener('dblclick', function (e) {
       // 简略 / 交错视图有自己的底部胶囊展开逻辑，双击头像收起会和它打架，这里屏蔽
-      if (view.layout !== 'default') return;
+      if (view.layout !== 'default' || state.pickMode) return;
       e.preventDefault();
       e.stopPropagation();
-      // 收起 / 展开都把长文本打回「默认折叠」，免得展开后突然铺满一屏
-      resetClamp(el);
-      el.classList.toggle('collapsed');
-      // 补充说明是异步追加的，收起这一刻按当前实际内容重写提示，条数才不会过期
-      if (el.classList.contains('collapsed')) updateCollapsedNoteLabel(el);
-      updateExpandHints();
-      syncCollapseAllBtn();
+      toggleCardCollapsed(el);
     });
     meta.appendChild(ava); meta.appendChild(who);
     if (it.to && it.to.length) {
@@ -6636,7 +6632,7 @@
       meta.appendChild(dwEl);
     }
     meta.appendChild(acts);
-    // 展开态顶部常驻收起入口（仅非默认视图的展开卡片显示），点它就地收起并把卡片滚回视野
+    // 展开态顶部常驻收起入口，点它就地收起并把卡片滚回视野
     var topCollapse = document.createElement('button');
     topCollapse.type = 'button';
     topCollapse.className = 'collapse-top';
@@ -6645,8 +6641,14 @@
     topCollapse.addEventListener('click', function (e) {
       e.stopPropagation();
       var r0 = el.getBoundingClientRect();
-      collapseCardContent(el);
-      if (view.layout !== 'default') syncMasonry();
+      if (view.layout === 'default') {
+        // 默认视图已有「双击头像收起」，顶部收起走同一条整卡收起路径，
+        // 免得出现「点顶部只复位一半、双击头像才真收起」两套语义
+        toggleCardCollapsed(el, true);
+      } else {
+        collapseCardContent(el);
+        syncMasonry();
+      }
       // 收起后卡片骤然变矮，把它的顶部拉回视野，免得视口停在半空找不到位置
       if (r0.top < 0 || r0.top > window.innerHeight - 80) {
         var y = window.scrollY + r0.top - 16;
@@ -6812,8 +6814,10 @@
     if (el) el.classList.toggle('sel', state.picked.has(id));
     updateSelBar();
   }
-  /** 单张卡片是否处于「用户展开」态：全文 / 补充 / 文件夹任一命中 */
+  /** 单张卡片是否处于「用户展开」态：全文 / 补充 / 文件夹任一命中；
+      整卡已双击收起时内容不可见，一律不算展开 */
   function anyCardExpanded(el) {
+    if (el.classList.contains('collapsed')) return false;
     var more = el.querySelector('.text-body + .more');
     if (more && more.textContent === '收起') return true;
     var nw = el._notes;
@@ -6826,6 +6830,23 @@
   function syncCardExpanded(el) {
     if (view.layout === 'default') el.classList.toggle('expanded', anyCardExpanded(el));
     syncCollapseAllBtn();
+  }
+  /** 默认视图的整卡收起 / 展开，双击头像、顶部「收起」、「已收起 · 点击展开」共用。
+      收起时先复位全文 / 补充 / 文件夹并清 .expanded，免得整卡已经折叠、
+      顶部「收起」和一键收起按钮却还亮着；展开时同步折叠态，不把上一轮展开带回来。 */
+  function toggleCardCollapsed(el, force) {
+    if (!el || view.layout !== 'default' || state.pickMode) return;
+    var willCollapse = typeof force === 'boolean' ? force : !el.classList.contains('collapsed');
+    if (willCollapse) {
+      collapseCardContent(el);
+      el.classList.add('collapsed');
+      // 补充说明是异步追加的，收起这一刻按当前实际内容重写提示，条数才不会过期
+      updateCollapsedNoteLabel(el);
+    } else {
+      el.classList.remove('collapsed');
+      resetClamp(el);
+    }
+    syncCardExpanded(el);
   }
   /** 把单张卡片上所有展开态复位：全文 / 补充 / 文件夹；
       非默认视图的整卡展开还要恢复之前的 collapsed 态与胶囊文案。 */
@@ -6928,7 +6949,7 @@
   function anyExpanded() {
     var on = false;
     nodes.forEach(function (el) {
-      if (on || !el.isConnected) return;
+      if (on || !el.isConnected || el.classList.contains('collapsed')) return;
       if (el.classList.contains('expanded')) { on = true; return; }
       // maybeClamp 只在长文上生成 .more，按钮文案「收起」才是展开态；短文没有 .more
       var more = el.querySelector('.text-body + .more');
@@ -7291,8 +7312,7 @@
       + '<span>已收起' + (bits.length ? '（' + bits.join('、') + '）' : '') + ' · 点击展开</span>';
     note.addEventListener('click', function (e) {
       e.stopPropagation();
-      resetClamp(el);
-      el.classList.remove('collapsed');
+      toggleCardCollapsed(el, false);
       updateExpandHints();
     });
     appendBodyNode(el, note);
