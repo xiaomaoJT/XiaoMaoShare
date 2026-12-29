@@ -2097,7 +2097,7 @@
   .blk-tx{
     /* --blk-h 由输入区底部的拖拽手柄控制；字号跟着 --tfs 一起变，
        以前这里只写 font:inherit，外观设置里切字号时输入区纹丝不动。 */
-    width:100%;min-height:var(--blk-h,48px);max-height:40vh;resize:none;border:0;outline:0;overflow-y:auto;
+    width:100%;min-height:var(--blk-h,48px);max-height:40vh;resize:none;border:0;outline:0;overflow-y:auto;overscroll-behavior:contain;
     background:transparent;color:var(--text);font:inherit;font-size:calc(14.5px * var(--tfs));line-height:1.62;padding:8px 6px;display:block;
   }
   .blk-tx::placeholder{color:var(--faint)}
@@ -2236,7 +2236,12 @@
   /* ---- 输入区预览模式 ---- */
   .mdp{display:none;padding:2px 4px 0;min-height:56px}
   .composer.prev-on .blocks{display:none}
-  .composer.prev-on .mdp{display:block}
+  /* 预览内容跟编辑态文本框一样限高并在内部滚动：否则长内容会把整张输入卡片
+     和 sticky 的 composer-bar 撑到几千 px，滚轮落在预览上却去滚外层信息流，
+     得等页面滚到底才能把预览挪动；contain 防止滚到边界后把滚动链传给页面。 */
+  .composer.prev-on .mdp{
+    display:block;max-height:40vh;overflow-y:auto;overscroll-behavior:contain;
+  }
   .mdp-empty{color:var(--faint);font-size:13px;padding:8px 2px}
   .mdp-atts{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
   .mdp-att{
