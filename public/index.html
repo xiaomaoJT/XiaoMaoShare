@@ -2560,10 +2560,15 @@
     margin:0 42px 10px 0;min-height:30px;display:flex;align-items:center;gap:8px;
     font-size:14.5px;font-weight:650;color:var(--text);
   }
-  .dlg.card-view h3 .cv-head{display:flex;align-items:center;gap:8px;min-width:0}
+  .dlg.card-view h3 .cv-head{
+    display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;flex:1 1 auto;min-width:0;
+  }
   .dlg.card-view h3 .ava{width:22px;height:22px;border-radius:7px;font-size:10px;cursor:default;flex:none}
   .dlg.card-view h3 .cv-who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .dlg.card-view h3 .cv-when{font-size:12px;font-weight:400;color:var(--faint);white-space:nowrap}
+  /* 已读 / 置顶 / 保留等状态按钮从卡片元信息行搬进标题，状态常驻、滚动时也能点 */
+  .dlg.card-view h3 .pin-group{margin-left:0}
+  .dlg.card-view h3 .read-pill,.dlg.card-view h3 .pinbtn,.dlg.card-view h3 .keepbtn{flex:none}
   /* 与文件预览 .fpv-x 同构：纯文本 ✕、不套 SVG 子元素，hover 走几何判定 .hov */
   .cv-close{
     position:absolute;top:10px;right:10px;z-index:3;width:30px;height:30px;border-radius:9px;
@@ -2685,7 +2690,8 @@
   .read-pill.detail::after{content:"";width:0;height:0;margin-left:3px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;opacity:.9}
   .read-pill.detail:hover{background:var(--brand-soft);color:var(--brand)}
   .read-pop{
-    position:fixed;z-index:120;min-width:160px;max-width:300px;
+    /* 高于放大弹窗遮罩（140），否则在弹窗标题里点「已读」时名单会被弹窗盖住 */
+    position:fixed;z-index:150;min-width:160px;max-width:300px;
     background:var(--card);border:1px solid var(--line);border-radius:14px;
     box-shadow:0 18px 44px rgba(0,0,0,.22);padding:12px 14px;
   }
@@ -2849,7 +2855,10 @@
      同一条里顺手关掉顶栏毛玻璃：它被弹层的暗色蒙版盖着，看不出区别，
      但每帧都要多算一次全宽模糊，弹层里划鼠标就跟着一顿。
      （Windows 的自绘标题栏 .winctl 不在此列：它压在弹层之上、还要能拖窗口） */
-  html.fpv-open .top{
+  /* 放大弹窗长文本时会顶满窗口、右上角关闭图标和标题按钮正好落进顶栏拖拽区：
+     没有 no-drag 的话 Electron 把鼠标当「拖窗口」，页面收不到 mousemove / click，
+     表现就是「鼠标移进去没反应、点击也没反应」。打开弹窗期间整条顶栏交还页面。 */
+  html.fpv-open .top, html.cv-open .top{
     -webkit-app-region:no-drag;
     -webkit-backdrop-filter:none;backdrop-filter:none;
     background:var(--header);
@@ -4215,6 +4224,7 @@
         // 放大查看弹窗：右上角独立关闭图标 + 自绘贴右细滚动条，圆角收小到 3px
         var cvRO = null;
         if (opt.cardView) {
+          document.documentElement.classList.add('cv-open');
           var cvClose = document.createElement('button');
           cvClose.type = 'button';
           cvClose.className = 'cv-close';
@@ -4232,6 +4242,8 @@
           cvSb.appendChild(cvThumb);
           card.appendChild(cvSb);
           function syncCvSb() {
+            var h3 = card.querySelector('h3');
+            if (h3) cvSb.style.top = Math.round(h3.offsetTop + h3.offsetHeight + 4) + 'px';
             var ch = box.clientHeight, sh = box.scrollHeight;
             var vh = Math.max(1, ch - 12);
             var span = Math.max(0, sh - ch);
@@ -4272,7 +4284,11 @@
           if (closed) return;
           closed = true;
           if (cvRO) { cvRO.disconnect(); cvRO = null; }
-          if (opt.cardView && typeof fpvHoverClear === 'function') fpvHoverClear();
+          if (opt.cardView) {
+            document.documentElement.classList.remove('cv-open');
+            if (typeof fpvHoverClear === 'function') fpvHoverClear();
+            if (typeof closeReadPop === 'function') closeReadPop();
+          }
           Overlays.remove(ovEntry);
           mask.classList.add('out');
           setTimeout(function () { mask.remove(); }, 170);
@@ -6680,7 +6696,11 @@
       }
       return el;
     }
-    function buildTitle(it) {
+    // 卡片元信息行左侧的状态徽标 / 按钮（已读回执、置顶徽标与图钉、保留书签、
+    // 指定可见、TG、清理倒计时）整组搬进弹窗标题：直接移原节点，点击回调原样保留，
+    // 卡片元信息行只剩右侧 .acts，长文本滚动时状态按钮也一直停在顶部可点。
+    var CV_TITLE_MOVE = '.read-pill, .pin-group, .pv, .tg-tag, .delwarn';
+    function buildTitle(it, cardEl) {
       var head = document.createElement('div');
       head.className = 'cv-head';
       var ava = document.createElement('span');
@@ -6695,6 +6715,10 @@
       when.textContent = fmtTime(it.time);
       when.dataset.ts = it.time;
       head.appendChild(ava); head.appendChild(who); head.appendChild(when);
+      if (cardEl) {
+        var meta = cardEl.querySelector('.meta');
+        if (meta) meta.querySelectorAll(CV_TITLE_MOVE).forEach(function (n) { head.appendChild(n); });
+      }
       return head;
     }
     function open(id) {
@@ -6706,7 +6730,7 @@
       var box = document.createElement('div');
       var el = buildCard(it, true);
       box.appendChild(el);
-      var state = { id: it.id, box: box, el: el, title: buildTitle(it), sig: JSON.stringify(it), close: null };
+      var state = { id: it.id, box: box, el: el, title: buildTitle(it, el), sig: JSON.stringify(it), close: null };
       Dialog.open({
         title: state.title,
         body: box,
@@ -6739,7 +6763,7 @@
       var el = buildCard(it, notesOpen);
       cur.el.replaceWith(el);
       cur.el = el;
-      var newTitle = buildTitle(it);
+      var newTitle = buildTitle(it, el);
       if (cur.title && cur.title.parentNode) cur.title.parentNode.replaceChild(newTitle, cur.title);
       cur.title = newTitle;
       cur.sig = sig;
