@@ -789,7 +789,8 @@
     user-select:none;-webkit-user-select:none;
   }
   /* 选区必须是不透明实色，否则半透明高亮会透出下层花、根部藏不住 */
-  html.xm-flower-on #feed ::selection{background:#2fca4e;color:#fff}
+  html.xm-flower-on #feed ::selection,
+  html.xm-flower-on .dlg.card-view .dlg-body ::selection{background:#2fca4e;color:#fff}
   /* ==== XM_FLOWER_CSS_END ==== */
   .meta{display:flex;align-items:center;gap:8px;font-size:calc(11.5px * var(--tfs));color:var(--faint);margin-bottom:8px;flex-wrap:wrap;row-gap:4px}
   .ava{
@@ -2552,24 +2553,37 @@
   :root[data-theme="glass"] .limit-box,
   :root[data-theme="glass"] .note-box{background:var(--fill)}
 
-  /* ---- 内容块放大查看：宽弹窗，右上角独立关闭图标，卡片自带头部与操作栏 ---- */
-  .dlg.card-view{max-width:min(860px,calc(100vw - 36px));padding:44px 14px 14px;border-radius:14px;position:relative;overflow:hidden}
+  /* ---- 内容块放大查看：标题左侧发送人/时间，右侧关闭图标，卡片自带操作栏 ---- */
+  .dlg.card-view{max-width:min(860px,calc(100vw - 36px));padding:14px;border-radius:14px;position:relative;overflow:hidden}
   .dlg.card-view .dlg-acts:empty{display:none}
+  .dlg.card-view h3{
+    margin:0 42px 10px 0;min-height:30px;display:flex;align-items:center;gap:8px;
+    font-size:14.5px;font-weight:650;color:var(--text);
+  }
+  .dlg.card-view h3 .cv-head{display:flex;align-items:center;gap:8px;min-width:0}
+  .dlg.card-view h3 .ava{width:22px;height:22px;border-radius:7px;font-size:10px;cursor:default;flex:none}
+  .dlg.card-view h3 .cv-who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dlg.card-view h3 .cv-when{font-size:12px;font-weight:400;color:var(--faint);white-space:nowrap}
+  /* 与文件预览 .fpv-x 同构：纯文本 ✕、不套 SVG 子元素，hover 走几何判定 .hov */
   .cv-close{
     position:absolute;top:10px;right:10px;z-index:3;width:30px;height:30px;border-radius:9px;
     border:1px solid var(--line);background:var(--card-2);color:var(--sub);cursor:pointer;
-    display:grid;place-items:center;transition:background .15s,color .15s,border-color .15s;
+    display:grid;place-items:center;font-size:13px;line-height:1;
+    transition:background .15s,color .15s,border-color .15s;
   }
-  .cv-close:hover{background:var(--fill);color:var(--text);border-color:var(--accent)}
-  .cv-close svg{width:16px;height:16px;display:block}
+  .cv-close:hover,.cv-close.hov{background:var(--danger);border-color:var(--danger);color:#fff}
   /* 藏掉系统滚动条，改用贴右边的小圆角细条：系统悬浮条两头圆角太大、还离右边一截 */
   .dlg.card-view .dlg-body{margin:0;padding:0;scrollbar-width:none}
   .dlg.card-view .dlg-body::-webkit-scrollbar{display:none}
   .dlg.card-view .modal-card{box-shadow:none;animation:none}
+  /* 发送人/时间已提到弹窗标题，卡片内不再重复一份；其余徽标与操作按钮照旧 */
+  .dlg.card-view .modal-card .meta > .ava,
+  .dlg.card-view .modal-card .meta > .who,
+  .dlg.card-view .modal-card .meta > .when{display:none}
   /* 弹窗里 hover 不稳定，操作按钮常驻可见；同条的「放大查看」入口没必要再显示 */
   .dlg.card-view .acts{opacity:1}
   .dlg.card-view .zmbtn{display:none}
-  .cv-sb{position:absolute;top:48px;right:2px;bottom:6px;width:6px;z-index:2;display:none;pointer-events:none}
+  .cv-sb{position:absolute;top:56px;right:2px;bottom:6px;width:6px;z-index:2;display:none;pointer-events:none}
   .cv-sb b{
     position:absolute;top:0;right:0;width:5px;border-radius:3px;background:var(--sb-thumb);
     pointer-events:auto;cursor:default;touch-action:none;transition:background-color .18s ease;
@@ -3747,7 +3761,6 @@
   var ICOPY = svgIcon('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>');
   // 放大查看：四角外扩，点开后弹窗里重建完整卡片，保留这条消息的全部交互能力
   var IEXPAND = svgIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/>', 1.9);
-  var ICLOSE = svgIcon('<path d="M6 6l12 12M18 6L6 18"/>', 2);
   // 两台设备用一根线连起来 = 设备互联（本机当主机，同时能连别人）
   var ILINK = svgIcon('<rect x="2.6" y="3.6" width="7.2" height="7.2" rx="1.9"/><rect x="14.2" y="13.2" width="7.2" height="7.2" rx="1.9"/><path d="M9.8 7.2h3.4a2 2 0 0 1 2 2v4"/><path d="M4.6 13.2v4.2a2 2 0 0 0 2 2h4.4"/>', 1.9);
   var IDEL = svgIcon('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>');
@@ -4157,7 +4170,8 @@
 
         if (opt.title) {
           var h = document.createElement('h3');
-          h.textContent = opt.title;
+          if (typeof opt.title === 'string') h.textContent = opt.title;
+          else h.appendChild(opt.title);
           card.appendChild(h);
         }
         if (opt.desc) {
@@ -4206,9 +4220,11 @@
           cvClose.className = 'cv-close';
           cvClose.title = '关闭';
           cvClose.setAttribute('aria-label', '关闭');
-          cvClose.innerHTML = ICLOSE;
+          cvClose.textContent = '✕';
           cvClose.onclick = function () { finish(null); };
           card.appendChild(cvClose);
+          // 复用文件预览头部的几何 hover 引擎（桌面壳里 CSS :hover 在图标上会丢）
+          if (typeof fpvBindHover === 'function') fpvBindHover();
 
           var cvSb = document.createElement('div');
           cvSb.className = 'cv-sb';
@@ -4256,6 +4272,7 @@
           if (closed) return;
           closed = true;
           if (cvRO) { cvRO.disconnect(); cvRO = null; }
+          if (opt.cardView && typeof fpvHoverClear === 'function') fpvHoverClear();
           Overlays.remove(ovEntry);
           mask.classList.add('out');
           setTimeout(function () { mask.remove(); }, 170);
@@ -5787,19 +5804,8 @@
     el.querySelector('.fpv-x').onclick = fpvClose;
     // 「查找」按钮：和 Ctrl/Cmd+F 同一入口
     el.querySelector('.fpv-find').onclick = function () { fpvFindOpen(); };
-    // 按钮 hover 不走 CSS :hover —— 真机上鼠标移到按钮里的文字/图标上时 :hover 会丢。
-    // 改成几何判定：页面级 mousemove 拿坐标和按钮矩形比，命中就挂 .hov 类。
-    // 命中测试、层级、文字溢出都影响不到它，鼠标在动就一定变色。
-    // 按帧节流（mousemove 一秒能来上百个，每个都量一遍矩形会拖慢整页，
-    // 表现为「从一个按钮移到另一个，高亮要等一下才跟过来」）
-    document.addEventListener('mousemove', fpvHoverMove, true);
-    // 鼠标移出窗口时 mousemove 就断了，高亮会留在原地 —— 补一个离场清理。
-    // 必须认「relatedTarget 为空」才是真的离开文档：mouseleave 带 capture 监听
-    // 会在每个子元素的 leave 上触发，等于鼠标一动就清一次，高亮会闪
-    document.addEventListener('mouseout', function (e) {
-      if (!e.relatedTarget) fpvHoverClear();
-    }, true);
-    window.addEventListener('blur', fpvHoverClear);
+    // 按钮 hover 走几何判定（放大弹窗关闭按钮共用同一套引擎）
+    fpvBindHover();
     // 查找条事件
     el.querySelector('.fpv-fclose').onclick = fpvFindClose;
     el.querySelector('.fpv-fprev').onclick = function () { fpvFindStep(-1); };
@@ -5829,6 +5835,22 @@
   var fpvHovRaf = 0;        // 已排队的帧回调
   var fpvHovTimer = 0;      // 帧回调的兜底：窗口被判定为不可见时 rAF 会被挂起
   var fpvHovX = -1, fpvHovY = -1;
+  var fpvHoverBound = false;
+  function fpvBindHover() {
+    if (fpvHoverBound) return;
+    fpvHoverBound = true;
+    // 按钮 hover 不走 CSS :hover —— 真机上鼠标移到按钮里的文字/图标上时 :hover 会丢。
+    // 改成几何判定：页面级 mousemove 拿坐标和按钮矩形比，命中就挂 .hov 类。
+    // 命中测试、层级、文字溢出都影响不到它，鼠标在动就一定变色。
+    document.addEventListener('mousemove', fpvHoverMove, true);
+    // 鼠标移出窗口时 mousemove 就断了，高亮会留在原地 —— 补一个离场清理。
+    // 必须认「relatedTarget 为空」才是真的离开文档：mouseleave 带 capture 监听
+    // 会在每个子元素的 leave 上触发，等于鼠标一动就清一次，高亮会闪
+    document.addEventListener('mouseout', function (e) {
+      if (!e.relatedTarget) fpvHoverClear();
+    }, true);
+    window.addEventListener('blur', fpvHoverClear);
+  }
 
   function fpvHoverSet(el) {
     if (fpvHovEl === el) return;
@@ -5846,22 +5868,35 @@
   function fpvHoverTick() {
     if (fpvHovRaf) { cancelAnimationFrame(fpvHovRaf); fpvHovRaf = 0; }
     if (fpvHovTimer) { clearTimeout(fpvHovTimer); fpvHovTimer = 0; }
-    if (!fpvEl || !fpvEl.classList.contains('on')) { fpvHoverSet(null); return; }
+    var fpvOn = !!(fpvEl && fpvEl.classList.contains('on'));
+    var cvDlg = document.querySelector('.dlg.card-view');
+    if (!fpvOn && !cvDlg) { fpvHoverSet(null); return; }
     var x = fpvHovX, y = fpvHovY, hit = null;
-    var btns = fpvEl.querySelectorAll('.fpv-find, .fpv-mode, .fpv-loc, .fpv-dl, .fpv-x, .fpv-fbtn');
-    for (var i = 0; i < btns.length; i++) {
-      var b = btns[i];
-      if (b.hidden) continue;
-      var r = b.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) continue;   // 查找条收起 / 运行按钮隐藏
-      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) { hit = b; break; }
+    // 放大弹窗的关闭按钮：和文件预览头部按钮复用同一套坐标判定
+    if (cvDlg) {
+      var cb = cvDlg.querySelector('.cv-close');
+      if (cb) {
+        var cr = cb.getBoundingClientRect();
+        if (x >= cr.left && x <= cr.right && y >= cr.top && y <= cr.bottom) hit = cb;
+      }
+    }
+    if (!hit && fpvOn) {
+      var btns = fpvEl.querySelectorAll('.fpv-find, .fpv-mode, .fpv-loc, .fpv-dl, .fpv-x, .fpv-fbtn');
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (b.hidden) continue;
+        var r = b.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;   // 查找条收起 / 运行按钮隐藏
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) { hit = b; break; }
+      }
     }
     fpvHoverSet(hit);
   }
 
   function fpvHoverMove(e) {
     // 弹层没开就别排帧了：主列表页才是真正吃性能的地方，别为看不见的按钮留开销
-    if (!fpvEl || !fpvEl.classList.contains('on')) {
+    var fpvOn = !!(fpvEl && fpvEl.classList.contains('on'));
+    if (!fpvOn && !document.querySelector('.dlg.card-view')) {
       if (fpvHovEl) fpvHoverClear();
       return;
     }
@@ -6645,6 +6680,23 @@
       }
       return el;
     }
+    function buildTitle(it) {
+      var head = document.createElement('div');
+      head.className = 'cv-head';
+      var ava = document.createElement('span');
+      ava.className = 'ava';
+      paintAva(ava, it.owner, it.from || '匿名设备');
+      var who = document.createElement('span');
+      who.className = 'cv-who';
+      who.textContent = it.from || '匿名设备';
+      who.title = it.from || '';
+      var when = document.createElement('span');
+      when.className = 'cv-when';
+      when.textContent = fmtTime(it.time);
+      when.dataset.ts = it.time;
+      head.appendChild(ava); head.appendChild(who); head.appendChild(when);
+      return head;
+    }
     function open(id) {
       var it = typeof id === 'object' ? id : findItem(id);
       if (!it) return;
@@ -6654,13 +6706,23 @@
       var box = document.createElement('div');
       var el = buildCard(it, true);
       box.appendChild(el);
-      var state = { id: it.id, box: box, el: el, sig: JSON.stringify(it), close: null };
+      var state = { id: it.id, box: box, el: el, title: buildTitle(it), sig: JSON.stringify(it), close: null };
       Dialog.open({
+        title: state.title,
         body: box,
         actions: [],
         cardView: true,
-        onReady: function (h) { state.close = h.close; }
-      }).then(function () { if (cur === state) cur = null; });
+        onReady: function (h) {
+          state.close = h.close;
+          // 把弹窗内容区临时接入选区开花的可开花范围
+          if (window.XMFlower && window.XMFlower.setExtraRoot) window.XMFlower.setExtraRoot(box);
+        }
+      }).then(function () {
+        if (cur === state) {
+          cur = null;
+          if (window.XMFlower && window.XMFlower.setExtraRoot) window.XMFlower.setExtraRoot(null);
+        }
+      });
       cur = state;
     }
     function sync() {
@@ -6677,6 +6739,9 @@
       var el = buildCard(it, notesOpen);
       cur.el.replaceWith(el);
       cur.el = el;
+      var newTitle = buildTitle(it);
+      if (cur.title && cur.title.parentNode) cur.title.parentNode.replaceChild(newTitle, cur.title);
+      cur.title = newTitle;
       cur.sig = sig;
       cur.box.scrollTop = top;
     }
@@ -14385,7 +14450,13 @@ if (window.isSecureContext && 'serviceWorker' in navigator) {
   'use strict';
   var KEY = 'xm.flower';
   var feed = document.getElementById('feed');
+  var extraRoot = null;   // 放大查看弹窗打开时临时挂上的可开花区域
   if (!feed) return;
+  function inArea(node) {
+    if (!node) return false;
+    if (feed.contains(node)) return true;
+    return !!(extraRoot && extraRoot.isConnected && extraRoot.contains(node));
+  }
 
   /* 可开花的文字区：正文、追加补充、附件文件名（补充说明里的附件同样算）。
      只认这些容器里的真实文本节点 —— 昵称/时间/文件大小/按钮/输入框一律不参与，
@@ -14488,12 +14559,12 @@ if (window.isSecureContext && 'serviceWorker' in navigator) {
     if (!id) { id = nextNodeId++; nodeIds.set(node, id); }
     return id;
   }
-  /** 文本节点（或元素）落在哪个可开花容器里；不在 feed 内一律不算。 */
+  /** 文本节点（或元素）落在哪个可开花容器里；信息流或放大弹窗内才算。 */
   function flowerZone(node) {
     var el = node && (node.nodeType === 1 ? node : node.parentElement);
     if (!el || !el.closest) return null;
     var zone = el.closest(FLOWER_ZONE);
-    return zone && feed.contains(zone) ? zone : null;
+    return zone && inArea(zone) ? zone : null;
   }
   function owned(range) {
     if (!range || range.collapsed) return false;
@@ -14504,7 +14575,7 @@ if (window.isSecureContext && 'serviceWorker' in navigator) {
        具体哪些字符种花仍由 sync() 按容器逐个过滤。 */
     var common = range.commonAncestorContainer;
     var root = common && (common.nodeType === 1 ? common : common.parentElement);
-    if (!root || !feed.contains(root)) return false;
+    if (!root || !inArea(root)) return false;
     if (root.matches && root.matches(FLOWER_ZONE)) return true;
     var zones = root.querySelectorAll ? root.querySelectorAll(FLOWER_ZONE) : [];
     for (var i = 0; i < zones.length; i++) if (intersects(range, zones[i])) return true;
@@ -14724,10 +14795,17 @@ if (window.isSecureContext && 'serviceWorker' in navigator) {
 
     // 每次现算：卡片会动态增删、文字会被编辑，不能像静态文章那样缓存节点表。
     // 纯空白文本节点（HTML 缩进）必须过滤，否则字符序号会被带偏。
-    var nodes = [], walker = doc.createTreeWalker(feed, SHOW_TEXT), n;
-    while ((n = walker.nextNode())) {
-      if (!/\S/.test(n.data)) continue;
-      if (flowerZone(n)) nodes.push(n);   // 正文 / 补充 / 文件名
+    var roots = [feed];
+    if (extraRoot && extraRoot.isConnected) roots.push(extraRoot);
+    var nodes = [], allZones = [];
+    for (var ri = 0; ri < roots.length; ri++) {
+      var walker = doc.createTreeWalker(roots[ri], SHOW_TEXT), n;
+      while ((n = walker.nextNode())) {
+        if (!/\S/.test(n.data)) continue;
+        if (flowerZone(n)) nodes.push(n);   // 正文 / 补充 / 文件名
+      }
+      var zs = roots[ri].querySelectorAll(FLOWER_ZONE);
+      for (var zi = 0; zi < zs.length; zi++) allZones.push(zs[zi]);
     }
     var rects = new Map();
     function canvasRect(s) {
@@ -14742,7 +14820,6 @@ if (window.isSecureContext && 'serviceWorker' in navigator) {
        - 跨 4 个正文段落拖选：仍只沿最上 / 最下轮廓开花，中间段落保持干净；
        - 跨多张卡片：每张卡片各自算，不会出现中间的卡片一朵花都没有。 */
     var groupList = [], groupByCard = new Map(), zoneGroup = new Map();
-    var allZones = feed.querySelectorAll(FLOWER_ZONE);
     for (var zi = 0; zi < allZones.length; zi++) {
       var z = allZones[zi];
       var gcard = z.closest('.card') || feed;
@@ -14933,8 +15010,8 @@ if (window.isSecureContext && 'serviceWorker' in navigator) {
   }
 
   // ---- 输入事件 ----
-  on(feed, 'pointerdown', function (e) {
-    if (!enabled || e.button !== 0) return;
+  on(doc, 'pointerdown', function (e) {
+    if (!enabled || e.button !== 0 || !inArea(e.target)) return;
     // 复制/删除/展开等操作按钮上按下不该开启拖选手势。
     // 文件名现在也要能拖选开花，所以不再整行排除 .file，只挡真正的交互件
     // （下载链接、预览按钮、类型图标、缩略图、取色点…）。
@@ -15000,6 +15077,13 @@ if (window.isSecureContext && 'serviceWorker' in navigator) {
   win.XMFlower = {
     isEnabled: isEnabled,
     setEnabled: setEnabled,
+    /** 放大查看弹窗打开 / 关闭时挂接、卸下额外可开花区域 */
+    setExtraRoot: function (root) {
+      var next = root || null;
+      if (extraRoot === next) return;
+      extraRoot = next;
+      dropAll();
+    },
     inspect: function () {
       var rows = [];
       plants.forEach(function (p, key) {
@@ -15014,7 +15098,8 @@ if (window.isSecureContext && 'serviceWorker' in navigator) {
       });
       return {
         enabled: enabled, active: active, plants: plants.size, surfaces: surfaces.size,
-        canvases: feed.querySelectorAll('.xm-flower-cv').length,
+        canvases: feed.querySelectorAll('.xm-flower-cv').length +
+          (extraRoot && extraRoot.isConnected ? extraRoot.querySelectorAll('.xm-flower-cv').length : 0),
         growing: rows.filter(function (r) { return r.target === 1; }).length,
         retracting: rows.filter(function (r) { return r.target === 0; }).length,
         seed: seed, session: session, reduced: reduced(),
