@@ -409,9 +409,9 @@ const staged = new Map(); // fid -> { kind, fid, name, size, mime, file, owner, 
  * /api/list 带出去给界面画接收进度条，传完/失败就摘掉。
  */
 const uploads = new Map(); // id -> { id, name, size, got, at, abortedAt }
-// 中断分片保留 10 分钟给同一 uid 续传：真实 Wi-Fi 断网 / 笔记本休眠重连常超过
-// 原来的 60s，窗口太短会让「重试」永远回退整份重传，还会堆出多条「收」进度。
-const UPLOAD_RESUME_TTL = 10 * 60e3;
+// 中断分片保留 3 分钟给同一 uid 续传：足够覆盖 Wi-Fi 断网 / 休眠重连后点重试，
+// 又不会让半成品在「收」里挂太久。过期后自动撤掉进度并删除半成品文件。
+const UPLOAD_RESUME_TTL = 3 * 60e3;
 
 function uploadsPayload() {
   const now = Date.now();
