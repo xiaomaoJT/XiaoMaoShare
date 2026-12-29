@@ -3582,8 +3582,8 @@
 
   function mdListItem(t) {
     var m = /^\[([ xX])\]\s+([\s\S]*)$/.exec(t);
-    if (m) return '<li><span class="task">' + (m[1] === ' ' ? '☐' : '☑') + '</span>' + mdInline(m[2]) + '</li>';
-    return '<li>' + mdInline(t) + '</li>';
+    if (m) return '<span class="task">' + (m[1] === ' ' ? '☐' : '☑') + '</span>' + mdInline(m[2]);
+    return mdInline(t);
   }
 
   var MD_HR = /^ {0,3}([-*_])[ \t]*\1[ \t]*\1[-*_ \t]*$/;
@@ -3591,6 +3591,34 @@
   var MD_HEAD = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
   var MD_QUOTE = /^ {0,3}>/;
   var MD_ITEM = /^ {0,3}([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
+  function mdListItemInfo(line) {
+    var m = MD_ITEM.exec(line);
+    if (!m) return null;
+    return { ordered: /\d/.test(m[1]), num: parseInt(m[1], 10), text: m[2] };
+  }
+  /** 渲染一层列表：有序列表保留起始数字与跳号，children 是挂在某一条下的子列表 */
+  function mdRenderList(items, ordered, start) {
+    var tag = ordered ? 'ol' : 'ul';
+    var expect = start || 1;
+    return '<' + tag + (ordered && start > 1 ? ' start="' + start + '"' : '') + '>' +
+      items.map(function (it) {
+        var val = (ordered && it.num && it.num !== expect) ? ' value="' + it.num + '"' : '';
+        if (ordered) expect = (it.num || expect) + 1;
+        var h = '<li' + val + '>' + mdListItem(it.text);
+        if (it.children && it.children.length) {
+          // 连续同类型的子项合成一个子列表（如 1. 标题下的多条 - 要点）
+          var groups = [], g = null;
+          it.children.forEach(function (c) {
+            if (!g || g.ordered !== c.ordered) { g = { ordered: c.ordered, items: [] }; groups.push(g); }
+            g.items.push(c);
+          });
+          h += groups.map(function (grp) {
+            return mdRenderList(grp.items, grp.ordered, grp.items[0].num || 1);
+          }).join('');
+        }
+        return h + '</li>';
+      }).join('') + '</' + tag + '>';
+  }
 
   /** 把一段 Markdown 变成 HTML（先转义，再套标签，不会执行任何脚本） */
   function mdToHtml(src) {
@@ -3661,18 +3689,29 @@
         }
       }
 
-      // 列表
+      // 列表：有序 / 无序分开，紧跟在有序项后的 - 项作为该条的子要点嵌套，
+      // 不占父列表编号；有序列表沿用原文起始编号（如 2. 3. 不会变成 1. 2.）
       if (MD_ITEM.test(line)) {
-        var ordered = /\d/.test(MD_ITEM.exec(line)[1]);
-        var items = [];
+        var rows = [];
         while (i < n) {
-          var im = MD_ITEM.exec(lines[i]);
-          if (!im) break;
-          items.push(im[2]);
-          i++;
+          var k = i;
+          while (k < n && !lines[k].trim()) k++; // 允许列表项间有空行
+          var inf = k < n ? mdListItemInfo(lines[k]) : null;
+          if (!inf) break;
+          i = k + 1;
+          rows.push(inf);
         }
-        var tag = ordered ? 'ol' : 'ul';
-        out.push('<' + tag + '>' + items.map(mdListItem).join('') + '</' + tag + '>');
+        var mainOrdered = rows[0].ordered;
+        var rootItems = [], curLi = null;
+        rows.forEach(function (r) {
+          if (r.ordered === mainOrdered) {
+            rootItems.push({ ordered: r.ordered, num: r.num, text: r.text, children: [] });
+            curLi = rootItems[rootItems.length - 1];
+          } else if (curLi) {
+            curLi.children.push(r);
+          }
+        });
+        out.push(mdRenderList(rootItems, mainOrdered, rootItems[0].num || 1));
         continue;
       }
 
