@@ -2551,6 +2551,15 @@
   :root[data-theme="glass"] .limit-box,
   :root[data-theme="glass"] .note-box{background:var(--fill)}
 
+  /* ---- 内容块放大查看：宽弹窗，卡片自带头部与操作栏，去掉空按钮栏 ---- */
+  .dlg.card-view{max-width:min(860px,calc(100vw - 36px));padding:14px}
+  .dlg.card-view .dlg-acts:empty{display:none}
+  .dlg.card-view .dlg-body{margin:0;padding:0}
+  .dlg.card-view .modal-card{box-shadow:none;animation:none}
+  /* 弹窗里 hover 不稳定，操作按钮常驻可见；同条的「放大查看」入口没必要再显示 */
+  .dlg.card-view .acts{opacity:1}
+  .dlg.card-view .zmbtn{display:none}
+
   /* ---- 设置弹窗：左侧 tab 导航 + 右侧内容 ---- */
   .dlg.wide{max-width:720px}
   /* 宽屏：内容再多也只让右侧 pane 滚，左侧导航钉住不动；
@@ -3719,6 +3728,8 @@
       '" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>';
   }
   var ICOPY = svgIcon('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>');
+  // 放大查看：四角外扩，点开后弹窗里重建完整卡片，保留这条消息的全部交互能力
+  var IEXPAND = svgIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M21 16v3a2 2 0 0 1-2 2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/>', 1.9);
   // 两台设备用一根线连起来 = 设备互联（本机当主机，同时能连别人）
   var ILINK = svgIcon('<rect x="2.6" y="3.6" width="7.2" height="7.2" rx="1.9"/><rect x="14.2" y="13.2" width="7.2" height="7.2" rx="1.9"/><path d="M9.8 7.2h3.4a2 2 0 0 1 2 2v4"/><path d="M4.6 13.2v4.2a2 2 0 0 0 2 2h4.4"/>', 1.9);
   var IDEL = svgIcon('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>');
@@ -4097,6 +4108,9 @@
     var stack = [];
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || e.isComposing || !stack.length) return;
+      // 弹窗里的卡片进入编辑态时，第一个 Esc 先退出编辑（由 .edit-area 自己处理），
+      // 别在 capture 阶段把整张放大弹窗一起关掉
+      if (e.target && e.target.closest && e.target.closest('.edit-area')) return;
       var top = stack[stack.length - 1];
       if (!top || typeof top.esc !== 'function') return;
       if (top.esc() !== false) { e.preventDefault(); e.stopPropagation(); }
@@ -4119,7 +4133,7 @@
         var mask = document.createElement('div');
         mask.className = 'dlg-mask';
         var card = document.createElement('div');
-        card.className = 'dlg' + (opt.wide ? ' wide' : '') + (opt.settings ? ' settings' : '');
+        card.className = 'dlg' + (opt.wide ? ' wide' : '') + (opt.settings ? ' settings' : '') + (opt.cardView ? ' card-view' : '');
         card.setAttribute('role', 'dialog');
         card.setAttribute('aria-modal', 'true');
 
@@ -6362,6 +6376,16 @@
     var texts = itemTexts(it);
     var imgParts = parts.filter(function (p) { return p.kind === 'image'; });
 
+    // 放大查看：弹窗里用 makeCard 重建同一条消息，所有按钮、折叠、补充、
+    // 图片灯箱 / 文件预览 / 链接复制等原生能力全部保留，列表里的卡片不受影响
+    {
+      var zbtn = document.createElement('button');
+      zbtn.type = 'button';
+      zbtn.className = 'icon zmbtn'; zbtn.innerHTML = IEXPAND; zbtn.title = '放大查看';
+      zbtn.setAttribute('aria-label', '放大查看这条内容');
+      zbtn.onclick = function (e) { e.stopPropagation(); openCardModal(el._it || it); };
+      acts.appendChild(zbtn);
+    }
     if (texts.length) {
       var cbtn = document.createElement('button');
       cbtn.className = 'icon'; cbtn.innerHTML = ICOPY; cbtn.title = '复制文字';
@@ -6524,6 +6548,71 @@
     applyHighlights(el, it, view.q);
     return el;
   }
+
+  /* ============================================================ 内容块放大查看
+     弹窗里用 makeCard 重建同一条消息，而不是克隆 DOM 或画静态快照：
+     编辑 / 补充 / 复制 / 引用 / 删除 / 置顶 / 保留 / 可见范围 / 已读回执 /
+     图片灯箱 / 文件预览 / 链接与代码块复制等全部沿用卡片的原生能力；
+     列表里的那张卡片完全不动，弹窗滚动与列表折叠态互不干扰。
+     轮询到这条消息有变化时按最新数据重建弹窗卡片（保留阅读位置与补充展开态）。 */
+  var CardModal = (function () {
+    var cur = null;   // { id, box, el, sig, close }
+
+    function findItem(id) {
+      for (var i = 0; i < allItems.length; i++) if (allItems[i].id === id) return allItems[i];
+      return null;
+    }
+    function buildCard(it, notesOpen) {
+      var el = makeCard(it);
+      el.classList.add('modal-card');
+      // 放大查看一律展示完整内容，不受列表的折叠 / 截断态影响
+      el.classList.remove('collapsed', 'expanded', 'can-expand');
+      el.querySelectorAll('.text-body.clamp').forEach(function (b) { b.classList.remove('clamp'); });
+      el.querySelectorAll('.more, .expand-tip, .collapse-top').forEach(function (b) { b.remove(); });
+      if (notesOpen && el._notes) {
+        el._notes._notesOpen = true;
+        buildNotes(el, it);
+      }
+      return el;
+    }
+    function open(id) {
+      var it = typeof id === 'object' ? id : findItem(id);
+      if (!it) return;
+      if (cur && cur.id === it.id) return;
+      if (cur && cur.close) cur.close();
+
+      var box = document.createElement('div');
+      var el = buildCard(it, true);
+      box.appendChild(el);
+      var state = { id: it.id, box: box, el: el, sig: JSON.stringify(it), close: null };
+      Dialog.open({
+        body: box,
+        actions: [],
+        cardView: true,
+        onReady: function (h) { state.close = h.close; }
+      }).then(function () { if (cur === state) cur = null; });
+      cur = state;
+    }
+    function sync() {
+      if (!cur) return;
+      if (!cur.el || !cur.el.isConnected) { cur = null; return; }
+      var it = findItem(cur.id);
+      if (!it) { if (cur.close) cur.close(); return; }
+      // 正在编辑或正在写补充时别重建，免得打断输入
+      if (cur.el.classList.contains('editing') || (cur.el._notes && cur.el._notes._dirty)) return;
+      var sig = JSON.stringify(it);
+      if (sig === cur.sig) return;
+      var top = cur.box.scrollTop;
+      var notesOpen = !!(cur.el._notes && cur.el._notes._notesOpen);
+      var el = buildCard(it, notesOpen);
+      cur.el.replaceWith(el);
+      cur.el = el;
+      cur.sig = sig;
+      cur.box.scrollTop = top;
+    }
+    return { open: open, sync: sync };
+  })();
+  function openCardModal(id) { CardModal.open(id); }
 
   /* ---------------- 批量选择 ---------------- */
   var selBar = $('selBar'), selBtn = $('selBtn');
@@ -7086,7 +7175,7 @@
       wrap.remove();
       buildBody(el, it);
       applyHighlights(el, it, view.q);
-      maybeClamp(el);
+      if (!el.classList.contains('modal-card')) maybeClamp(el);
     }
     cancel.onclick = function (e) { e.stopPropagation(); exitEdit(); };
     save.onclick = function (e) {
@@ -7108,7 +7197,7 @@
           wrap.remove();
           buildBody(el, it);
           applyHighlights(el, it, view.q);
-          maybeClamp(el);
+          if (!el.classList.contains('modal-card')) maybeClamp(el);
           refreshEditedBadge(el, it);
           toast('已更新');
         } else {
@@ -8023,6 +8112,7 @@
   // 轮询里统一走这一组增量检测：sig 短路时和 render() 之后各调一次
   function syncCardFlags() {
     detectEdits(); detectNotes(); detectKeeps(); detectReads(); detectTg();
+    CardModal.sync();
   }
 
   function copyText(t, okMsg) {
