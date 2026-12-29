@@ -9692,12 +9692,21 @@
 
   /** 失败重传：先问服务端同一 uid 的半成品还在不在。在就从已落盘字节续传，
       不在（超时被清 / 没落盘）才取消旧 uid 换新 uid 整份重来。
+      断网时查询失败就保留旧 uid 不另起上传，避免连点重试堆出多条「收」进度。
       文件夹子项重传完要重绘整夹那一行。 */
   function retryUpload(b, fb) {
     if (!b || !b.file || !b.refs) return;
+    if (b._retrying) return;    // 同一次重试还没查完，连点直接忽略
     var total = b.size || (b.file && b.file.size) || 0;
     var uid = b._uid || '';
 
+    function setBusy(on) {
+      b._retrying = !!on;
+      var btn = b.refs.retry;
+      if (!btn) return;
+      btn.disabled = !!on;
+      btn.textContent = on ? '查询中…' : '重试';
+    }
     function begin(resume) {
       b.error = null;
       b.refs.row.classList.remove('bad');
@@ -9707,35 +9716,74 @@
       syncSend();
     }
     function cancelOld() {
-      // 断点失效才撤掉半成品，否则对方会挂着一条 30%~50% 的僵尸进度
-      if (!uid) return;
-      try {
-        fetch('/api/upload/cancel?uid=' + encodeURIComponent(uid) +
-          '&cid=' + encodeURIComponent(state.cid), { keepalive: true }).catch(function () {});
-      } catch (e) {}
+      if (!uid) return Promise.resolve();
+      return new Promise(function (res) {
+        var done = false;
+        function fin() { if (!done) { done = true; clearTimeout(t); res(); } }
+        var t = setTimeout(fin, 3000);
+        try {
+          fetch('/api/upload/cancel?uid=' + encodeURIComponent(uid) +
+            '&cid=' + encodeURIComponent(state.cid), { keepalive: true })
+            .then(fin, fin);
+        } catch (e) { fin(); }
+      });
     }
-
-    // 整包上传 / 没拿到过 uid：没有断点可续，直接整份重来
-    if (!uid || !total || total <= uploadChunk() ||
-        !(state.caps && state.caps.chunked)) { begin(null); return; }
-
-    fetch('/api/upload/status?uid=' + encodeURIComponent(uid) +
-      '&cid=' + encodeURIComponent(state.cid))
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (st) {
-        // 断点有效且确实往前推进了：沿用 uid 从 got 续传（服务端按 offset 覆盖写）
-        if (st && st.exists && st.got > 0 && st.got < total) {
-          begin({ uid: uid, from: st.got });
-        } else {
-          cancelOld();   // 断点没了（超时清理 / 文件被删）：回退整份重传
-          begin(null);
-        }
-      })
-      .catch(function () {
-        // 连查询都失败（又断网了）：不赌一个查不到的断点，保守整份重来
-        cancelOld();
+    function offlineRetry() {
+      // 状态查询都发不出去 = Wi-Fi 还没恢复：留着旧 uid 和半成品，只提示稍后再试。
+      // 断网时新建 uid 会让主机「收」里每点一次就多一条同文件进度，且断点全丢。
+      b.error = '网络未恢复，请稍后重试';
+      b.refs.row.classList.add('bad');
+      b.refs.bar.hidden = true;
+      b.refs.sz.textContent = b.error;
+      setBusy(false);
+      if (b.refs.retry) b.refs.retry.hidden = false;
+      syncSend();
+      if (b.onProgress) b.onProgress();
+    }
+    function freshUpload() {
+      return cancelOld().then(function () {
+        setBusy(false);
         begin(null);
       });
+    }
+
+    // 整包上传 / 没拿到过 uid / 老主机不支持分片：没有断点可续，直接整份重来
+    if (!uid || !total || total <= uploadChunk() ||
+        !(state.caps && state.caps.chunked)) {
+      setBusy(true);
+      begin(null);
+      setBusy(false);
+      return;
+    }
+
+    setBusy(true);
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
+    var opt = ctl ? { signal: ctl.signal } : {};
+    function cleanup() { if (timer) { clearTimeout(timer); timer = null; } }
+    fetch('/api/upload/status?uid=' + encodeURIComponent(uid) +
+      '&cid=' + encodeURIComponent(state.cid), opt)
+      .then(function (r) {
+        if (r.status === 404) return { legacy: true };   // 老主机没有断点查询接口
+        if (!r.ok) throw new Error('status ' + r.status);
+        return r.json();
+      })
+      .then(function (st) {
+        // 断点有效且确实往前推进了：沿用 uid 从 got 续传（服务端按 offset 覆盖写）
+        if (st && st.exists && st.got > 0 && st.got < total &&
+            (!st.total || st.total === total)) {
+          setBusy(false);
+          begin({ uid: uid, from: st.got });
+          return null;
+        }
+        if (st && st.legacy) { setBusy(false); begin(null); return null; }
+        return freshUpload();   // 服务端明确说断点没了，才撤旧 uid 整份重传
+      })
+      .catch(function () {
+        // 查询失败/超时（多半是又断网了）：不赌断点，也不另起 uid
+        offlineRetry();
+      })
+      .then(cleanup, cleanup);
   }
 
   /* ---------- 上传参数（本机设置，设置 → 传输 里可随时调） ----------
@@ -9891,7 +9939,14 @@
   /** resume = { uid, from }：沿用同一 uid、从服务端已落盘的 from 字节续传；
       不传则整份新传。断点是否有效由 retryUpload 先查 /api/upload/status 决定。 */
   function startUpload(b, resume) {
+    // 同一块若还有在途旧链，先掐断在途 XHR（不撤 uid，旧断点还能续），绝不允许双路并传
+    if (b._abortLive) b._abortLive();
     b.canceled = false;
+    // 每次 startUpload 自增代号：旧链即使被 abort 后晚到的回调也会判为过期，
+    // 不再改写新链的进度 / 报错，也不再触发自动重试。
+    var myGen = (b._upGen || 0) + 1;
+    b._upGen = myGen;
+    function stale() { return b.canceled || b._upGen !== myGen; }
     var resumeFrom = resume && resume.uid ? (resume.from || 0) : 0;
 
     /* 删除即取消：dropBlock / 从文件夹摘除时调这里，abort 所有在途请求，
@@ -9899,14 +9954,18 @@
        必须绑在**入队之前**：还在排队、压根没开始的文件也要能被删掉，
        否则它轮到时会照传（用户看到「删了还在继续上传」的另一半原因）。 */
     var liveXhrs = [];
-    // 续传沿用原 uid；否则清空，下面生成新的。取消时用它撤掉「收」里的半成品
-    b._uid = resumeFrom ? resume.uid : '';
-    b._cancel = function () {
-      b.canceled = true;
+    b._abortLive = function () {
       liveXhrs.slice().forEach(function (x) {
         try { x.abort(); } catch (e) {}
       });
       liveXhrs.length = 0;
+    };
+    // 续传沿用原 uid；否则清空，下面生成新的。取消时用它撤掉「收」里的半成品
+    b._uid = resumeFrom ? resume.uid : '';
+    b._cancel = function () {
+      b.canceled = true;
+      b._upGen = myGen + 1;
+      b._abortLive();
       // 通知主机立即撤掉接收进度、删除半成品文件；keepalive 保证页面关掉也能发出
       if (b._uid) {
         try {
@@ -9916,6 +9975,7 @@
         b._uid = '';
       }
       speedLeave(b);
+      b._abortLive = null;
       b._cancel = null;
     };
 
@@ -9939,7 +9999,7 @@
       var total = b.size || (b.file && b.file.size) || 0;
 
       // 排队期间被删掉了：直接结束，一个字节都不发
-      if (b.canceled) { resolve(b); return; }
+      if (stale()) { resolve(b); return; }
 
       b.upct = 0;
       b._queued = false;
@@ -9953,6 +10013,7 @@
       // 记下已显示过的最大百分比：续传从断点百分比起，只增不减，绝不许归零
       var shownPct = startPct;
       function setPct(doneBytes) {
+        if (stale()) return;   // 旧链晚到的 progress 不许盖掉新链进度
         var pct = total ? Math.min(100, Math.round((doneBytes / total) * 100)) : 0;
         if (pct < shownPct) pct = shownPct;
         shownPct = pct;
@@ -9965,7 +10026,7 @@
       }
 
       function fail(msg) {
-        if (b.canceled) { resolve(b); return; }   // 已删掉的块不报错、不弹重试
+        if (stale()) { resolve(b); return; }   // 已删掉的块不报错、不弹重试
         b.error = msg;
         b.upct = 0;
         speedLeave(b);
@@ -9979,6 +10040,7 @@
       }
 
       function finishWith(part) {
+        if (stale()) { resolve(b); return; }
         b.fid = part.fid;
         b.upct = 1;
         speedLeave(b);
@@ -9999,7 +10061,7 @@
         (async function () {
           var wm = uploadWaitMs(total);
           if (wm > 0) await new Promise(function (r) { setTimeout(r, wm); });
-          if (b.canceled) { resolve(b); return; }   // 等桶期间被删
+          if (stale()) { resolve(b); return; }   // 等桶期间被删
           var xhr = new XMLHttpRequest();
           var untrack = track(xhr);
           xhr.open('POST', '/api/upload?name=' + encodeURIComponent(b.name) +
@@ -10083,7 +10145,7 @@
           armStall();
           xhr.send(blob);
         }).catch(function (err) {
-          if (b.canceled) throw err;   // 已删掉的块：不重试、不续命
+          if (stale()) throw err;   // 已删掉的块：不重试、不续命
           /* 停滞/超时 = 链路正在拥塞或半开，此时自动重灌同一片只会火上浇油：
              2.6.0 从不停滞重试（它压根没有看门狗），全速并发反而稳。看门狗只
              负责把「卡死」变成明确的失败提示，交回给用户决定何时重试，绝不
@@ -10093,7 +10155,7 @@
           if (left <= 0) throw err;
           return new Promise(function (r) { setTimeout(r, 350 * (4 - left)); })
             .then(function () {
-              if (b.canceled) throw err;
+              if (stale()) throw err;
               return postChunk(offset, blob, isLast, left - 1);
             });
         });
@@ -10106,13 +10168,13 @@
           var part = null;
           // 续传从已落盘字节起；服务端按 offset seek 写入，切片边界不对齐也没关系
           for (var off = resumeFrom; off < total; off += chunk) {
-            if (b.canceled) { resolve(b); return; }   // 等桶期间被删：立刻收手
+            if (stale()) { resolve(b); return; }   // 等桶期间被删：立刻收手
             var end = Math.min(off + chunk, total);
             // 全局令牌桶限速：每片按字节预算排到全局时间轴上，所有上传
             // 合计速率不超过 uploadRate()，链路不会被持续灌死
             var wm = uploadWaitMs(end - off);
             if (wm > 0) await new Promise(function (r) { setTimeout(r, wm); });
-            if (b.canceled) { resolve(b); return; }
+            if (stale()) { resolve(b); return; }
             var d = await postChunk(off, b.file.slice(off, end), end >= total, 3);
             if (d && d.part) part = d.part;
             setPct(end);

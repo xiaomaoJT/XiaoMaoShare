@@ -408,15 +408,17 @@ const staged = new Map(); // fid -> { kind, fid, name, size, mime, file, owner, 
  * 正在接收的文件（发送方正 POST /api/upload 流进本机）：
  * /api/list 带出去给界面画接收进度条，传完/失败就摘掉。
  */
-const uploads = new Map(); // id -> { id, name, size, got, at }
+const uploads = new Map(); // id -> { id, name, size, got, at, abortedAt }
+// 中断分片保留 10 分钟给同一 uid 续传：真实 Wi-Fi 断网 / 笔记本休眠重连常超过
+// 原来的 60s，窗口太短会让「重试」永远回退整份重传，还会堆出多条「收」进度。
+const UPLOAD_RESUME_TTL = 10 * 60e3;
 
 function uploadsPayload() {
   const now = Date.now();
   for (const [id, u] of uploads) {
-    // 中断过的分片传输只留 60s 续传窗口（客户端重试都在几秒内），过了就当真断了：
-    // 否则发送方刷新/关页面后，这条进度要在界面上挂满 10 分钟，还删不掉
-    const dead = u.abortedAt && now - u.abortedAt > 60e3;
-    if (dead || now - u.at > 10 * 60e3) {
+    const dead = (u.abortedAt && now - u.abortedAt > UPLOAD_RESUME_TTL) ||
+                 now - u.at > UPLOAD_RESUME_TTL;
+    if (dead) {
       uploads.delete(id);
       if (u.file) fs.unlink(path.join(FILES_DIR, u.file), () => {});
     }
@@ -3429,6 +3431,14 @@ const onRequest = (req, res) => {
       try { disk = fs.statSync(path.join(FILES_DIR, u.file)).size; } catch (e) {}
     }
     if (!u || !u.file || !disk) return json(res, 200, { exists: false });
+    // 与 uploadsPayload 同一条 TTL：没赶上 /api/list 清理时，查询本身也要判定过期
+    const now = Date.now();
+    if ((u.abortedAt && now - u.abortedAt > UPLOAD_RESUME_TTL) ||
+        now - u.at > UPLOAD_RESUME_TTL) {
+      uploads.delete(uid);
+      fs.unlink(path.join(FILES_DIR, u.file), () => {});
+      return json(res, 200, { exists: false });
+    }
     const got = Math.min(u.got || 0, disk);
     json(res, 200, { exists: true, got, total: u.size || 0, name: u.name || '' });
     return;
@@ -3486,7 +3496,8 @@ const onRequest = (req, res) => {
     const stored = id + ext;
     const filePath = path.join(FILES_DIR, stored);
 
-    uploads.set(id, { id, name, size: total, got: offset, file: stored, at: Date.now() });
+    // 续传一开始就撤销「已中断」标记：哪怕这一片暂时没收到数据，也别被 TTL 当僵尸清掉
+    uploads.set(id, { id, name, size: total, got: offset, file: stored, at: Date.now(), abortedAt: 0 });
 
     let got = offset;          // 这个文件截至目前真正落盘的字节数
     let done = false;
@@ -3525,6 +3536,10 @@ const onRequest = (req, res) => {
     // 整包中断直接作废
     req.on('aborted', () => {
       if (!chunked) { fail(499, '已取消'); return; }
+      // 关掉这一次的写入流、保留半成品给同一 uid 续传；done=true 防止
+      // ws.destroy() 触发的 error/finish 走 fail() 把半成品删掉。
+      done = true;
+      try { if (ws) ws.destroy(); } catch {}
       const u = uploads.get(id);
       if (u) u.abortedAt = Date.now();
     });
@@ -3537,7 +3552,7 @@ const onRequest = (req, res) => {
       if (chunked && !finalChunk) {
         done = true;
         const u = uploads.get(id);
-        if (u) { u.got = got; u.at = Date.now(); }
+        if (u) { u.got = got; u.at = Date.now(); u.abortedAt = 0; }
         return json(res, 200, { ok: true, got, total, final: false });
       }
       if (!got) {
