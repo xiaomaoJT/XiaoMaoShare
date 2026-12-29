@@ -1192,7 +1192,7 @@
 
   /* ---------------- 弹窗组件 ---------------- */
   .dlg-mask{
-    position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;
+    position:fixed;inset:0;z-index:140;display:flex;align-items:center;justify-content:center;
     /* --kb 由 JS 按软键盘实际高度写入：键盘弹出时把整张弹窗顶上去，
        否则输入框会连着底部的「保存 / 取消」一起被盖住 */
     padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px) + var(--kb,0px));
@@ -1384,7 +1384,8 @@
   }
   html[data-shell="bottom"] .drop-label,html[data-rail="on"] .drop-label{top:auto;bottom:calc(100% + 8px)}
   .lightbox{
-    position:fixed;inset:0;z-index:90;display:none;place-items:center;
+    /* 高于内容块放大弹窗（.dlg-mask 140）：在放大弹窗里点图片时灯箱必须盖在最上层 */
+    position:fixed;inset:0;z-index:160;display:none;place-items:center;
     background:rgba(8,10,14,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:0;
   }
   .lightbox.on{display:grid}
@@ -2552,13 +2553,21 @@
   :root[data-theme="glass"] .note-box{background:var(--fill)}
 
   /* ---- 内容块放大查看：宽弹窗，卡片自带头部与操作栏，去掉空按钮栏 ---- */
-  .dlg.card-view{max-width:min(860px,calc(100vw - 36px));padding:14px}
+  .dlg.card-view{max-width:min(860px,calc(100vw - 36px));padding:14px;border-radius:14px;position:relative;overflow:hidden}
   .dlg.card-view .dlg-acts:empty{display:none}
-  .dlg.card-view .dlg-body{margin:0;padding:0}
+  /* 藏掉系统滚动条，改用贴右边的小圆角细条：系统悬浮条两头圆角太大、还离右边一截 */
+  .dlg.card-view .dlg-body{margin:0;padding:0;scrollbar-width:none}
+  .dlg.card-view .dlg-body::-webkit-scrollbar{display:none}
   .dlg.card-view .modal-card{box-shadow:none;animation:none}
   /* 弹窗里 hover 不稳定，操作按钮常驻可见；同条的「放大查看」入口没必要再显示 */
   .dlg.card-view .acts{opacity:1}
   .dlg.card-view .zmbtn{display:none}
+  .cv-sb{position:absolute;top:6px;right:2px;bottom:6px;width:6px;z-index:2;display:none;pointer-events:none}
+  .cv-sb b{
+    position:absolute;top:0;right:0;width:5px;border-radius:3px;background:var(--sb-thumb);
+    pointer-events:auto;cursor:default;touch-action:none;transition:background-color .18s ease;
+  }
+  .cv-sb b:hover{background:var(--sb-thumb-hover)}
 
   /* ---- 设置弹窗：左侧 tab 导航 + 右侧内容 ---- */
   .dlg.wide{max-width:720px}
@@ -3241,13 +3250,14 @@
           <button class="fchip t-violet" data-f="image" type="button">图片</button>
           <button class="fchip t-amber" data-f="file" type="button">文件</button>
           <button class="fchip t-pink" data-f="private" type="button">私聊</button>
+          <button class="fchip t-green" data-f="keep" type="button">已保留</button>
         </div>
       </div>
     </div>
     <div class="tb-row tb-bot">
       <div class="search" id="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-        <input id="q" type="search" placeholder="搜索内容" autocomplete="off" aria-label="搜索内容">
+        <input id="q" type="search" placeholder="搜索内容 / 已保留" autocomplete="off" aria-label="搜索内容，输入已保留可只看保留内容">
         <button class="q-clear" id="qClear" type="button" hidden aria-label="清除搜索">✕</button>
       </div>
       <div class="filter-btns">
@@ -4180,12 +4190,55 @@
         box.addEventListener('scroll', syncFade, { passive: true, capture: true });
         setTimeout(syncFade, 60);
 
+        // 放大查看弹窗：自绘贴右细滚动条，圆角收小到 3px，不占内容宽度
+        var cvRO = null;
+        if (opt.cardView) {
+          var cvSb = document.createElement('div');
+          cvSb.className = 'cv-sb';
+          var cvThumb = document.createElement('b');
+          cvSb.appendChild(cvThumb);
+          card.appendChild(cvSb);
+          function syncCvSb() {
+            var ch = box.clientHeight, sh = box.scrollHeight;
+            var vh = Math.max(1, ch - 12);
+            var span = Math.max(0, sh - ch);
+            if (!span) { cvSb.style.display = 'none'; return; }
+            cvSb.style.display = 'block';
+            var th = Math.min(vh, Math.max(28, Math.round(vh * vh / Math.max(vh, sh - 12))));
+            var track = Math.max(0, vh - th);
+            cvThumb.style.height = th + 'px';
+            cvThumb.style.transform = 'translateY(' + Math.round(track * box.scrollTop / span) + 'px)';
+          }
+          box.addEventListener('scroll', syncCvSb, { passive: true });
+          setTimeout(syncCvSb, 60);
+          if (window.ResizeObserver) { cvRO = new ResizeObserver(syncCvSb); cvRO.observe(box); }
+          var cvDrag = null;
+          cvThumb.addEventListener('pointerdown', function (e) {
+            var span = box.scrollHeight - box.clientHeight;
+            if (span <= 0) return;
+            e.preventDefault();
+            var vh = Math.max(1, box.clientHeight - 12);
+            var th = cvThumb.offsetHeight || 28;
+            cvDrag = { y: e.clientY, top: box.scrollTop, span: span, track: Math.max(1, vh - th) };
+            try { cvThumb.setPointerCapture(e.pointerId); } catch (err) {}
+          });
+          cvThumb.addEventListener('pointermove', function (e) {
+            if (!cvDrag) return;
+            var dy = (e.clientY - cvDrag.y) / cvDrag.track * cvDrag.span;
+            box.scrollTop = Math.max(0, Math.min(cvDrag.span, cvDrag.top + dy));
+          });
+          ['pointerup', 'pointercancel'].forEach(function (ev) {
+            cvThumb.addEventListener(ev, function () { cvDrag = null; });
+          });
+        }
+
         var closed = false;
         // 交给弹层栈管 Esc：多个弹层嵌套时只关最上层；Enter 仍在这里处理
         var ovEntry = Overlays.add({ esc: function () { finish(null); } });
         function finish(val) {
           if (closed) return;
           closed = true;
+          if (cvRO) { cvRO.disconnect(); cvRO = null; }
           Overlays.remove(ovEntry);
           mask.classList.add('out');
           setTimeout(function () { mask.remove(); }, 170);
@@ -4605,7 +4658,7 @@
     } catch (e) {}
     return 'default';
   }
-  var view = { q: '', filter: 'all', sender: '', date: '', layout: readLayout() };
+  var view = { q: '', keepOnly: false, filter: 'all', sender: '', date: '', layout: readLayout() };
   // 首屏就把宽屏标记挂上，别等第一次 render（空列表 / 首屏慢时宽度会一直停在窄档）
   document.documentElement.classList.toggle('feed-wide', view.layout === 'masonry4');
   var netFail = 0;             // 连续失败次数，攒够就提示断线
@@ -7524,7 +7577,7 @@
     if (idx < 0) return false;
 
     if (!nodes.get(id)) {
-      if (view.q) { var qi = $('q'); if (qi) qi.value = ''; setQuery(''); }
+      if (view.q || view.keepOnly) { var qi = $('q'); if (qi) qi.value = ''; setQuery(''); }
       if (view.filter !== 'all') setFilter('all');
       if (view.sender) { view.sender = ''; updateSenderBtn(); }
       if (view.date) { view.date = ''; updateDateBtn(); }
@@ -8362,6 +8415,7 @@
         btn.title = it.keep ? '已保留：不会被自动清理（点一下取消）' : '保留这条消息，不让自动清理删掉';
       }
       refreshDelWarn(it.id);
+      if (view.filter === 'keep' || view.keepOnly) render();   // 保留筛选下立即移入/移出
       toast(it.keep ? '已保留，不会被自动清理' : '已取消保留');
     }).catch(function (e) {
       toast(e.message || '操作失败');
@@ -8433,6 +8487,7 @@
     if (f === 'all') return true;
     var parts = it.parts || [];
     if (f === 'private') return !!(it.to && it.to.length);
+    if (f === 'keep') return !!it.keep;
     if (f === 'text') return parts.some(function (p) { return p.kind === 'text'; });
     if (f === 'image') return parts.some(isImagePart);
     if (f === 'file') return parts.some(function (p) { return p.kind === 'file' && !isImagePart(p); });
@@ -8466,7 +8521,21 @@
     });
     return n;
   }
+  /* 搜索框里的「已保留」是筛选指令，不是正文关键词：
+     可单独输「已保留」，也可和文字一起输「已保留 房租」（只保留 + 含房租）。
+     只认整词，正文里出现的「保留」不会被误当成指令。 */
+  var KEEP_WORDS = /^(?:已保留|已保留的|#保留|#已保留|keep:|is:keep|is:kept)$/i;
+  function parseQuery(raw) {
+    var words = String(raw || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var keepOnly = false, rest = [];
+    words.forEach(function (w) {
+      if (KEEP_WORDS.test(w)) keepOnly = true;
+      else rest.push(w);
+    });
+    return { keepOnly: keepOnly, text: rest.join(' ') };
+  }
   function matchQuery(it) {
+    if (view.keepOnly && !it.keep) return false;
     return !view.q || itemHits(it, view.q) > 0;
   }
 
@@ -8982,7 +9051,7 @@
     var pk = [];
     state.picked.forEach(function (id) { pk.push(id); });
     pk.sort();
-    var key = allItems.length + '|' + shown.length + '|' + pageLimit + '|' + view.filter + '|' + view.sender + '|' + view.date + '|' + view.q + '|' + view.layout + '|' +
+    var key = allItems.length + '|' + shown.length + '|' + pageLimit + '|' + view.filter + '|' + view.sender + '|' + view.date + '|' + view.q + '|' + (view.keepOnly ? 'k' : '') + '|' + view.layout + '|' +
       (state.pickMode ? '1' : '0') + '|' + pk.join(',') + '|' +
       shown.map(function (it) { return it.id + (it.tgAt ? 't' : '') + (it.pinned ? 'p' : ''); }).join(',');
     if (!force && key === lastRenderKey && nodes.size) return;
@@ -9029,7 +9098,7 @@
       s.textContent = fmtTime(Number(s.dataset.ts));
     });
 
-    if (view.q || view.filter !== 'all' || view.sender || view.date) {
+    if (view.q || view.keepOnly || view.filter !== 'all' || view.sender || view.date) {
       countEl.textContent = '筛出 ' + list.length + ' 条 · 共 ' + allItems.length + ' 条';
     } else {
       countEl.textContent = allItems.length ? ('共 ' + allItems.length + ' 条内容') : '还没有内容';
@@ -9073,8 +9142,11 @@
     render();
   }
   function setQuery(q) {
-    view.q = String(q || '').trim().toLowerCase();
-    $('qClear').hidden = !view.q && !String(q || '');
+    var raw = String(q || '');
+    var parsed = parseQuery(raw);
+    view.q = parsed.text;
+    view.keepOnly = parsed.keepOnly;
+    $('qClear').hidden = !raw.trim();
     pageLimit = 20;
     render();
   }
@@ -9263,8 +9335,8 @@
       saveListCache(d);          // 主机在线时把最新列表存入 localStorage，供离线刷新还原
       checkVersion();            // 顺便比对服务端版本，有升级就提示硬刷新
       noticeIncoming(allItems);
-      // sig 带上 id 顺序与置顶状态：别人置顶/取消时顺序或标记变了，才会重画
-      var sig = allItems.map(function (x) { return x.id + (x.pinned ? 'p' : ''); }).join(',');
+      // sig 带上 id 顺序、置顶与保留状态：保留筛选下别人取消保留时也要立刻移出列表
+      var sig = allItems.map(function (x) { return x.id + (x.pinned ? 'p' : '') + (x.keep ? 'k' : ''); }).join(',');
       // 保留 / 已读 / TG 标记改的是卡片上的小标记，不改变顺序，
       // 所以 sig 不变时也要增量检测；render() 之后同样要补一次（卡片是按 id 缓存复用的）
       if (!force && sig === lastSig) { syncCardFlags(); tickTimes(); return; }
