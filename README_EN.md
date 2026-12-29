@@ -12,7 +12,7 @@
 
 ![XiaoMao Share · Identity, Permissions, and Architecture](docs/xm-intro-4-architecture.png)
 
-> Current version: **v2.9.8** · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+> Current version: **v2.9.9** · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
 <p align="center">
   <a href="https://hub.xerj.org/contributors/xiaomaoJT">
@@ -121,7 +121,7 @@ Zero dependencies — just `server.js` + one HTML page.
 - **Long content folds automatically**, and the input bar sticks to the top while scrolling
 - **Mobile-friendly**: dialogs rise with the on-screen keyboard so buttons aren't covered by the IME; the bottom has a generous safe-area inset
 - Drag-and-drop to add, paste screenshots directly, upload progress, image lightbox, one-click copy
-- **Search and filter**: the header filters in real time by keyword (text / filename / sender), with an additional "All / Text / Images / Files / Direct messages / Kept" category switch; each category has its own colored dot, the whole pill takes on that color when selected, and empty results show an empty state. Typing `已保留` (or `#保留`, `keep:`) in the search box also narrows to bookmarked items and can combine with text, e.g. `已保留 房租`
+- **Search and filter**: the header filters in real time by keyword (text / filename / sender), with an additional "All / Text / Images / Files / Direct messages / Kept" category switch; each category has its own colored dot, the whole pill takes on that color when selected, and empty results show an empty state. Typing `保留` (or `已保留`, `#保留`, `keep:`) in the search box also narrows to bookmarked items and can combine with text, e.g. `保留 房租`
 - **Lazy loading**: when content piles up, only the newest screen is rendered first, and scrolling to the bottom loads more automatically, so long lists stay smooth
 - **Connection-loss detection**: after consecutive failed polls, a "Connection lost" banner appears and retries slow down, with an automatic refresh once it's back; switching back to the foreground also triggers an immediate check
 - **Add to home screen on mobile**: ships with a `manifest` + icons, so iOS / Android can "Add to Home Screen" and open it like an app, full-screen with no address bar
@@ -619,7 +619,7 @@ Once there's a lot of content, the list itself becomes a useful tool.
 
 ### Search and Filter
 
-The search box in the top bar matches in real time: **message text, filenames and sender nicknames** all count. Beside it is a row of category tabs — **All / Text / Images / Files / Direct Messages / Kept** — that can be layered on top of search results. To find bookmarked messages quickly, either click the **Kept** tab or type `已保留` (also `#保留`, `#已保留`, `keep:`, `is:keep`) in the search box; it can combine with a text keyword, e.g. `已保留 房租` means "kept and containing 房租". Only whole words are treated as directives, so the word 「保留」 inside message text is still searched normally. When neither matches, an empty-state message appears instead of a blank stretch of page.
+The search box in the top bar matches in real time: **message text, filenames and sender nicknames** all count. Beside it is a row of category tabs — **All / Text / Images / Files / Direct Messages / Kept** — that can be layered on top of search results. To find bookmarked messages quickly, either click the **Kept** tab or type `保留` (also `已保留`, `#保留`, `#已保留`, `keep:`, `is:keep`) in the search box; it can combine with a text keyword, e.g. `保留 房租` means "kept and containing 房租". Only whole words are treated as directives, so phrases like 「保留说明书」 inside message text are still searched normally. When neither matches, an empty-state message appears instead of a blank stretch of page.
 
 Filtering and search are **purely client-side** and make no extra API calls; the full list returned by the server is cached locally, so it's just a different view of the same data.
 
@@ -1060,7 +1060,7 @@ No. Files and the index are all in `data/`, so the content is still there after 
 
 A small tool for personal use. Accounts + passwords serve to "tell people apart" — security still relies on the premise that the LAN itself is trusted: HTTPS is optional with a self-signed certificate, and there is no rate limiting or audit logging. Do not expose it directly to the public internet.
 
-For the version history and changes in each release, see [CHANGELOG.md](CHANGELOG.md); current version: **v2.9.8**.
+For the version history and changes in each release, see [CHANGELOG.md](CHANGELOG.md); current version: **v2.9.9**.
 
 ## License
 

@@ -2552,9 +2552,11 @@
   :root[data-theme="glass"] .limit-box,
   :root[data-theme="glass"] .note-box{background:var(--fill)}
 
-  /* ---- 内容块放大查看：宽弹窗，卡片自带头部与操作栏，去掉空按钮栏 ---- */
+  /* ---- 内容块放大查看：宽弹窗，卡片自带头部与操作栏，底部常驻「关闭」按钮 ---- */
   .dlg.card-view{max-width:min(860px,calc(100vw - 36px));padding:14px;border-radius:14px;position:relative;overflow:hidden}
   .dlg.card-view .dlg-acts:empty{display:none}
+  .dlg.card-view .dlg-acts{margin-top:10px}
+  .dlg.card-view .dlg-acts .btn{min-width:92px;height:36px;font-size:13px}
   /* 藏掉系统滚动条，改用贴右边的小圆角细条：系统悬浮条两头圆角太大、还离右边一截 */
   .dlg.card-view .dlg-body{margin:0;padding:0;scrollbar-width:none}
   .dlg.card-view .dlg-body::-webkit-scrollbar{display:none}
@@ -2562,7 +2564,7 @@
   /* 弹窗里 hover 不稳定，操作按钮常驻可见；同条的「放大查看」入口没必要再显示 */
   .dlg.card-view .acts{opacity:1}
   .dlg.card-view .zmbtn{display:none}
-  .cv-sb{position:absolute;top:6px;right:2px;bottom:6px;width:6px;z-index:2;display:none;pointer-events:none}
+  .cv-sb{position:absolute;top:6px;right:2px;bottom:60px;width:6px;z-index:2;display:none;pointer-events:none}
   .cv-sb b{
     position:absolute;top:0;right:0;width:5px;border-radius:3px;background:var(--sb-thumb);
     pointer-events:auto;cursor:default;touch-action:none;transition:background-color .18s ease;
@@ -3250,14 +3252,14 @@
           <button class="fchip t-violet" data-f="image" type="button">图片</button>
           <button class="fchip t-amber" data-f="file" type="button">文件</button>
           <button class="fchip t-pink" data-f="private" type="button">私聊</button>
-          <button class="fchip t-green" data-f="keep" type="button">已保留</button>
+          <button class="fchip t-green" data-f="keep" type="button">保留</button>
         </div>
       </div>
     </div>
     <div class="tb-row tb-bot">
       <div class="search" id="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-        <input id="q" type="search" placeholder="搜索内容 / 已保留" autocomplete="off" aria-label="搜索内容，输入已保留可只看保留内容">
+        <input id="q" type="search" placeholder="搜索内容 / 保留" autocomplete="off" aria-label="搜索内容，输入保留可只看保留内容">
         <button class="q-clear" id="qClear" type="button" hidden aria-label="清除搜索">✕</button>
       </div>
       <div class="filter-btns">
@@ -6640,7 +6642,7 @@
       var state = { id: it.id, box: box, el: el, sig: JSON.stringify(it), close: null };
       Dialog.open({
         body: box,
-        actions: [],
+        actions: [{ label: '关闭', value: null, kind: 'ghost' }],
         cardView: true,
         onReady: function (h) { state.close = h.close; }
       }).then(function () { if (cur === state) cur = null; });
@@ -8521,10 +8523,10 @@
     });
     return n;
   }
-  /* 搜索框里的「已保留」是筛选指令，不是正文关键词：
-     可单独输「已保留」，也可和文字一起输「已保留 房租」（只保留 + 含房租）。
-     只认整词，正文里出现的「保留」不会被误当成指令。 */
-  var KEEP_WORDS = /^(?:已保留|已保留的|#保留|#已保留|keep:|is:keep|is:kept)$/i;
+  /* 搜索框里的「保留」是筛选指令，不是正文关键词：
+     可单独输「保留」（也兼容「已保留」），也可和文字一起输「保留 房租」（只保留 + 含房租）。
+     只认整词，正文里「保留说明书」这类词组仍按正文搜索，不会被误当成指令。 */
+  var KEEP_WORDS = /^(?:保留|已保留|已保留的|#保留|#已保留|keep:|is:keep|is:kept)$/i;
   function parseQuery(raw) {
     var words = String(raw || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
     var keepOnly = false, rest = [];
